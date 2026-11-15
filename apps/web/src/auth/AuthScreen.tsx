@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { Alert, AuthLayout, Button, Field } from '../ui'
 import { AGE_RANGES } from '../features/users/ageRanges'
+import { GENDERS } from '../features/users/genders'
 
 type View = 'signin' | 'signup' | 'forgot' | 'reset' | 'confirm'
 
@@ -36,8 +37,8 @@ function EmailField({ value, onChange }: EmailFieldProps) {
 
 /**
  * Autenticación web/escritorio (Administrador y Usuario web/escritorio):
- * iniciar sesión, registrarse (nombre, apellido, correo, rango de edad),
- * confirmación por correo y recuperación de credenciales.
+ * iniciar sesión, registrarse (nombre, apellido, correo, rango de edad,
+ * género), confirmación por correo y recuperación de credenciales.
  */
 export default function AuthScreen() {
   const [view, setView] = useState<View>('signin')
@@ -46,6 +47,7 @@ export default function AuthScreen() {
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [ageRange, setAgeRange] = useState(AGE_RANGES[0])
+  const [gender, setGender] = useState(GENDERS[0]!.value)
   const [resetCode, setResetCode] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [newPasswordConfirm, setNewPasswordConfirm] = useState('')
@@ -74,7 +76,7 @@ export default function AuthScreen() {
     const { data, error } = await client.auth.signUp({
       email,
       password,
-      options: { data: { first_name: firstName, last_name: lastName, age_range: ageRange } },
+      options: { data: { first_name: firstName, last_name: lastName, age_range: ageRange, gender } },
     })
     setBusy(false)
     if (error) {
@@ -209,6 +211,18 @@ export default function AuthScreen() {
               {AGE_RANGES.map((r) => (
                 <option key={r} value={r}>
                   {r}
+                </option>
+              ))}
+            </Field>
+            <Field
+              as="select"
+              label="Género"
+              value={gender}
+              onChange={(e) => setGender(Number(e.target.value) as 1 | 2 | 3)}
+            >
+              {GENDERS.map((g) => (
+                <option key={g.value} value={g.value}>
+                  {g.label}
                 </option>
               ))}
             </Field>
