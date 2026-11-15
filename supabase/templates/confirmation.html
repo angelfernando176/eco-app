@@ -1,0 +1,35 @@
+<!-- Asunto sugerido: Activación de cuenta en ECO -->
+<!-- {{ .Data }} expone el user_metadata del signup (first_name, last_name, age_range, gender). -->
+<div style="font-family:Arial,sans-serif;font-size:14px;color:#14263B;max-width:560px;margin:0 auto">
+  <p style="font-weight:700;font-size:16px">Hola{{ if .Data.first_name }} {{ .Data.first_name }}{{ end }}:</p>
+
+  <p>
+    Gracias por crear tu cuenta en <strong>ECO</strong>. Para completar el registro y
+    verificar que este correo es tuyo, confirma tu dirección haciendo clic en el
+    siguiente botón:
+  </p>
+
+  <p style="text-align:center;margin:24px 0">
+    <a href="{{ .ConfirmationURL }}"
+       style="background:#1F8A4C;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-weight:700;display:inline-block">
+      Verificar mi correo
+    </a>
+  </p>
+
+  <p>Si el botón no funciona, copia y pega este enlace en tu navegador:</p>
+  <p style="word-break:break-all"><a href="{{ .ConfirmationURL }}">{{ .ConfirmationURL }}</a></p>
+
+  <p style="font-weight:700;text-decoration:underline">Importante:</p>
+  <ul>
+    <li>Este enlace caduca en 1 hora.</li>
+    <li>Si no has solicitado la creación de esta cuenta, puedes ignorar este mensaje. No se activará ninguna cuenta sin tu confirmación.</li>
+    <li>Por seguridad, no compartas este enlace con nadie.</li>
+  </ul>
+
+  <p>
+    Si necesitas ayuda, responde a este correo o contacta con nosotros en
+    <strong>administracion@exxasoft.com</strong>.
+  </p>
+
+  <p>Un saludo,<br /><strong>El equipo ECO</strong></p>
+</div>
