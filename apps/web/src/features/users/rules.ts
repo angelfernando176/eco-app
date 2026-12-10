@@ -1,8 +1,14 @@
 import { isValidEmail } from '../businesses/rules'
 import { AGE_RANGES } from './ageRanges'
 import { GENDERS } from './genders'
-import { USER_FIELD_LIMITS } from './limits'
-import type { CreateUserInput, UserInput } from './types'
+import {
+  SUBSCRIPTION_EVIDENCE_ACCEPTED_TYPES,
+  SUBSCRIPTION_EVIDENCE_MAX_SIZE_BYTES,
+  SUBSCRIPTION_EVIDENCE_MAX_SIZE_KB,
+  SUBSCRIPTION_JUSTIFICATION_MAX_LENGTH,
+  USER_FIELD_LIMITS,
+} from './limits'
+import type { CreateUserInput, SubscriptionStatusChangeInput, UserInput } from './types'
 
 export type UserFieldErrors = Partial<Record<keyof UserInput, string>>
 export type CreateUserFieldErrors = Partial<Record<keyof CreateUserInput, string>>
@@ -42,5 +48,35 @@ export function validateCreateUserInput(input: CreateUserInput): CreateUserField
   if (!isValidEmail(input.email)) {
     errors.email = 'Ingresá un correo válido.'
   }
+  return errors
+}
+
+export interface SubscriptionStatusChangeFieldErrors {
+  justification?: string
+  file?: string
+}
+
+/** The file is mandatory only when activating; an activation's history row justifies turning
+ * the subscription on, so it needs documented evidence (a deactivation does not). */
+export function validateSubscriptionStatusChange(input: SubscriptionStatusChangeInput): SubscriptionStatusChangeFieldErrors {
+  const errors: SubscriptionStatusChangeFieldErrors = {}
+
+  const justification = input.justification.trim()
+  if (justification.length === 0) {
+    errors.justification = 'La justificación es obligatoria.'
+  } else if (justification.length > SUBSCRIPTION_JUSTIFICATION_MAX_LENGTH) {
+    errors.justification = `La justificación debe tener como máximo ${SUBSCRIPTION_JUSTIFICATION_MAX_LENGTH} caracteres.`
+  }
+
+  if (input.action === 'activation' && !input.file) {
+    errors.file = 'El archivo es obligatorio para activar la suscripción.'
+  } else if (input.file) {
+    if (!(SUBSCRIPTION_EVIDENCE_ACCEPTED_TYPES as readonly string[]).includes(input.file.type)) {
+      errors.file = 'El archivo debe ser una imagen (JPEG, PNG, WEBP) o un PDF.'
+    } else if (input.file.size > SUBSCRIPTION_EVIDENCE_MAX_SIZE_BYTES) {
+      errors.file = `El archivo supera el tamaño máximo permitido (${SUBSCRIPTION_EVIDENCE_MAX_SIZE_KB} KB).`
+    }
+  }
+
   return errors
 }

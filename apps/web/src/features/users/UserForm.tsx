@@ -1,11 +1,22 @@
 import { useState, type FormEvent } from 'react'
 import type { Subscription, User } from '@eco/shared'
-import { Alert, Button, ConfirmDialog, Field } from '../../ui'
+import { Alert, Button, ConfirmDialog, Field, FileInput, InfoTooltip } from '../../ui'
 import { AGE_RANGES } from './ageRanges'
-import { activateSubscription, notifySubscriptionActivated, updateUser } from './api'
+import { notifySubscriptionActivated, setSubscriptionStatus, updateUser } from './api'
 import { GENDERS } from './genders'
-import { USER_FIELD_LIMITS } from './limits'
-import { validateUserInput, type UserFieldErrors } from './rules'
+import {
+  SUBSCRIPTION_EVIDENCE_ACCEPT,
+  SUBSCRIPTION_EVIDENCE_TOOLTIP,
+  SUBSCRIPTION_JUSTIFICATION_MAX_LENGTH,
+  USER_FIELD_LIMITS,
+} from './limits'
+import {
+  validateSubscriptionStatusChange,
+  validateUserInput,
+  type SubscriptionStatusChangeFieldErrors,
+  type UserFieldErrors,
+} from './rules'
+import SubscriptionHistoryModal from './SubscriptionHistoryModal'
 import type { UserInput } from './types'
 
 function formatActivatedAt(activatedAt: string): string {
@@ -20,22 +31,27 @@ interface UserFormProps {
   user: User
   subscription: Subscription | null
   onUpdated: (user: User) => void
-  onSubscriptionActivated: (subscription: Subscription) => void
+  onSubscriptionChanged: (subscription: Subscription) => void
 }
 
-export default function UserForm({ user, subscription, onUpdated, onSubscriptionActivated }: UserFormProps) {
+export default function UserForm({ user, subscription, onUpdated, onSubscriptionChanged }: UserFormProps) {
   const [form, setForm] = useState<UserInput>(() => toFormState(user))
   const [fieldErrors, setFieldErrors] = useState<UserFieldErrors>({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null)
 
-  const [activateConfirmOpen, setActivateConfirmOpen] = useState(false)
-  const [activateBusy, setActivateBusy] = useState(false)
-  const [activateError, setActivateError] = useState<string | null>(null)
-  const [activateSuccess, setActivateSuccess] = useState<string | null>(null)
-
   const isSubscriptionActive = subscription?.status === 'active'
+  const subscriptionAction = isSubscriptionActive ? 'deactivation' : 'activation'
+
+  const [justification, setJustification] = useState('')
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null)
+  const [statusFieldErrors, setStatusFieldErrors] = useState<SubscriptionStatusChangeFieldErrors>({})
+  const [statusConfirmOpen, setStatusConfirmOpen] = useState(false)
+  const [statusBusy, setStatusBusy] = useState(false)
+  const [statusError, setStatusError] = useState<string | null>(null)
+  const [statusSuccess, setStatusSuccess] = useState<string | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
 
   function setField<K extends keyof UserInput>(key: K, value: UserInput[K]) {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -62,23 +78,42 @@ export default function UserForm({ user, subscription, onUpdated, onSubscription
     }
   }
 
-  async function handleConfirmActivate() {
-    setActivateBusy(true)
-    setActivateError(null)
+  function handleRequestStatusChange() {
+    const errors = validateSubscriptionStatusChange({ action: subscriptionAction, justification, file: evidenceFile })
+    setStatusFieldErrors(errors)
+    if (Object.keys(errors).length > 0) return
+    setStatusError(null)
+    setStatusConfirmOpen(true)
+  }
+
+  async function handleConfirmStatusChange() {
+    setStatusBusy(true)
+    setStatusError(null)
     try {
-      const activated = await activateSubscription(user.id)
-      const notifyResult = await notifySubscriptionActivated(user.id)
-      setActivateSuccess(
-        notifyResult.sent
-          ? `Suscripción activada. Se envió un correo de aviso a ${user.email}.`
-          : `Suscripción activada, pero no se pudo enviar el correo de aviso: ${notifyResult.error ?? 'error desconocido'}.`
-      )
-      onSubscriptionActivated(activated)
-      setActivateConfirmOpen(false)
+      const updated = await setSubscriptionStatus(user.id, {
+        action: subscriptionAction,
+        justification: justification.trim(),
+        file: evidenceFile,
+      })
+      onSubscriptionChanged(updated)
+      setJustification('')
+      setEvidenceFile(null)
+      setStatusConfirmOpen(false)
+
+      if (subscriptionAction === 'activation') {
+        const notifyResult = await notifySubscriptionActivated(user.id)
+        setStatusSuccess(
+          notifyResult.sent
+            ? `Suscripción activada. Se envió un correo de aviso a ${user.email}.`
+            : `Suscripción activada, pero no se pudo enviar el correo de aviso: ${notifyResult.error ?? 'error desconocido'}.`
+        )
+      } else {
+        setStatusSuccess('Suscripción desactivada.')
+      }
     } catch (err) {
-      setActivateError(err instanceof Error ? err.message : 'No se pudo activar la suscripción.')
+      setStatusError(err instanceof Error ? err.message : 'No se pudo actualizar la suscripción.')
     } finally {
-      setActivateBusy(false)
+      setStatusBusy(false)
     }
   }
 
@@ -156,31 +191,68 @@ export default function UserForm({ user, subscription, onUpdated, onSubscription
           <p className="field__hint">Sin suscripción activa.</p>
         )}
 
-        <Button
-          type="button"
-          disabled={isSubscriptionActive}
-          title={isSubscriptionActive ? 'La suscripción ya está activa.' : undefined}
-          onClick={() => setActivateConfirmOpen(true)}
-        >
-          Activar suscripción
-        </Button>
+        <div className="subscription-action-row">
+          <Field
+            as="textarea"
+            label="Justificación"
+            hint="Breve redacción que justifique la activación o desactivación de la suscripción."
+            value={justification}
+            onChange={(e) => setJustification(e.target.value)}
+            error={statusFieldErrors.justification}
+            maxLength={SUBSCRIPTION_JUSTIFICATION_MAX_LENGTH}
+            required
+            className="field--full-width"
+          />
+          <div className="subscription-action-row__file">
+            <div className="field-label-row">
+              <span className="field-label-row__text">Archivo de justificación</span>
+              <InfoTooltip label="Restricciones del archivo de justificación" lines={SUBSCRIPTION_EVIDENCE_TOOLTIP} />
+            </div>
+            <FileInput
+              label={evidenceFile ? evidenceFile.name : 'Elegir archivo'}
+              accept={SUBSCRIPTION_EVIDENCE_ACCEPT}
+              hint={
+                subscriptionAction === 'activation'
+                  ? 'Obligatorio para activar la suscripción.'
+                  : 'Opcional para desactivar la suscripción.'
+              }
+              error={statusFieldErrors.file}
+              onFileSelected={setEvidenceFile}
+            />
+          </div>
+        </div>
 
-        {activateError && <Alert tone="error">{activateError}</Alert>}
-        {activateSuccess && <Alert tone="success">{activateSuccess}</Alert>}
+        <div className="cluster">
+          <Button type="button" onClick={handleRequestStatusChange}>
+            {subscriptionAction === 'activation' ? 'Activar suscripción' : 'Desactivar suscripción'}
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => setHistoryOpen(true)}>
+            Ver historial de suscripción
+          </Button>
+        </div>
+
+        {statusError && <Alert tone="error">{statusError}</Alert>}
+        {statusSuccess && <Alert tone="success">{statusSuccess}</Alert>}
       </section>
 
       <ConfirmDialog
-        open={activateConfirmOpen}
-        title="Activar suscripción"
-        message="Se activará la suscripción del usuario y se registrará la fecha de activación."
-        confirmLabel="Activar"
-        busy={activateBusy}
-        onConfirm={handleConfirmActivate}
+        open={statusConfirmOpen}
+        title={subscriptionAction === 'activation' ? 'Activar suscripción' : 'Desactivar suscripción'}
+        message={
+          subscriptionAction === 'activation'
+            ? 'Se activará la suscripción del usuario, se registrará la fecha de activación y quedará guardada en el historial junto con la justificación y el archivo adjuntos.'
+            : 'Se desactivará la suscripción del usuario y quedará guardada en el historial junto con la justificación (y el archivo, si se adjuntó uno).'
+        }
+        confirmLabel={subscriptionAction === 'activation' ? 'Activar' : 'Desactivar'}
+        busy={statusBusy}
+        onConfirm={handleConfirmStatusChange}
         onCancel={() => {
-          setActivateConfirmOpen(false)
-          setActivateError(null)
+          setStatusConfirmOpen(false)
+          setStatusError(null)
         }}
       />
+
+      <SubscriptionHistoryModal open={historyOpen} userId={user.id} onClose={() => setHistoryOpen(false)} />
     </div>
   )
 }

@@ -57,12 +57,7 @@ export default function UserDetailPage({ userId, onBack }: UserDetailPageProps) 
       {!loading && loadError && <Alert tone="error">{loadError}</Alert>}
 
       {!loading && !loadError && user && (
-        <UserForm
-          user={user}
-          subscription={subscription}
-          onUpdated={setUser}
-          onSubscriptionActivated={setSubscription}
-        />
+        <UserForm user={user} subscription={subscription} onUpdated={setUser} onSubscriptionChanged={setSubscription} />
       )}
     </div>
   )

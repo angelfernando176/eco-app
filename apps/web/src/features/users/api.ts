@@ -1,15 +1,20 @@
 import { FunctionsHttpError } from '@supabase/supabase-js'
-import type { Subscription, User, UserTypeValue } from '@eco/shared'
+import type { Subscription, SubscriptionHistoryEntry, User, UserTypeValue } from '@eco/shared'
 import { supabase } from '../../lib/supabase'
 import type {
   CreateUserInput,
   SearchableField,
   SubscriptionBadgeState,
+  SubscriptionStatusChangeInput,
   UserInput,
   UserListFilters,
   UserListSort,
   UserSortField,
 } from './types'
+
+const SUBSCRIPTION_EVIDENCE_BUCKET = 'eco-subscription-evidence'
+/** The signed URL only needs to live long enough for the admin to open "ver archivo". */
+const SUBSCRIPTION_EVIDENCE_SIGNED_URL_TTL_SECONDS = 60
 
 const SEARCHABLE_FIELDS: SearchableField[] = ['first_name', 'last_name', 'age_range', 'email']
 
@@ -69,6 +74,26 @@ function mapUserRow(row: UserRow): User {
 
 function mapSubscriptionRow(row: SubscriptionRow): Subscription {
   return { id: row.id, userId: row.user_id, status: row.status, activatedAt: row.activated_at }
+}
+
+interface SubscriptionHistoryRow {
+  id: string
+  user_id: string
+  action: 'activation' | 'deactivation'
+  justification: string
+  file_path: string | null
+  created_at: string
+}
+
+function mapSubscriptionHistoryRow(row: SubscriptionHistoryRow): SubscriptionHistoryEntry {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    action: row.action,
+    justification: row.justification,
+    filePath: row.file_path,
+    createdAt: row.created_at,
+  }
 }
 
 export interface ListUsersParams {
@@ -193,30 +218,61 @@ export async function getSubscription(userId: string): Promise<Subscription | nu
   return data ? mapSubscriptionRow(data as SubscriptionRow) : null
 }
 
-/** Inserts the subscription row if missing, otherwise (re)activates it, storing the activation date. */
-export async function activateSubscription(userId: string): Promise<Subscription> {
+/** Extracts a lowercase file extension from a name, or undefined if it has none (e.g. "logo" → undefined). */
+function fileExtension(fileName: string): string | undefined {
+  const dotIndex = fileName.lastIndexOf('.')
+  if (dotIndex <= 0 || dotIndex === fileName.length - 1) return undefined
+  return fileName.slice(dotIndex + 1).toLowerCase()
+}
+
+/** Uploads the justification file to the private evidence bucket, under a per-user folder
+ * (RLS on storage.objects only allows admins to read/write this bucket). */
+async function uploadSubscriptionEvidence(client: ReturnType<typeof requireClient>, userId: string, file: File): Promise<string> {
+  const extension = fileExtension(file.name)
+  const path = `${userId}/${crypto.randomUUID()}${extension ? `.${extension}` : ''}`
+  const { error } = await client.storage.from(SUBSCRIPTION_EVIDENCE_BUCKET).upload(path, file, { contentType: file.type })
+  if (error) throw mapSupabaseError(error)
+  return path
+}
+
+/** Single-step activation/deactivation: uploads the justification file (if any), then runs the
+ * `set_subscription_status` RPC, which inserts the history row and updates `subscriptions`
+ * atomically (and enforces the same rules the UI already checked: admin-only, justification
+ * required, file required only for activation, no-op transitions rejected). */
+export async function setSubscriptionStatus(userId: string, input: SubscriptionStatusChangeInput): Promise<Subscription> {
   const client = requireClient()
-  const existing = await getSubscription(userId)
-  const activatedAt = new Date().toISOString()
+  const filePath = input.file ? await uploadSubscriptionEvidence(client, userId, input.file) : null
 
-  if (!existing) {
-    const { data, error } = await client
-      .from('subscriptions')
-      .insert({ user_id: userId, status: 'active', activated_at: activatedAt })
-      .select('*')
-      .single()
-    if (error) throw mapSupabaseError(error)
-    return mapSubscriptionRow(data as SubscriptionRow)
-  }
-
-  const { data, error } = await client
-    .from('subscriptions')
-    .update({ status: 'active', activated_at: activatedAt })
-    .eq('id', existing.id)
-    .select('*')
-    .single()
+  const { data, error } = await client.rpc('set_subscription_status', {
+    p_user_id: userId,
+    p_action: input.action,
+    p_justification: input.justification,
+    p_file_path: filePath,
+  })
   if (error) throw mapSupabaseError(error)
   return mapSubscriptionRow(data as SubscriptionRow)
+}
+
+/** Admin-only (RLS): the full activation/deactivation history for a user, newest first. */
+export async function listSubscriptionHistory(userId: string): Promise<SubscriptionHistoryEntry[]> {
+  const client = requireClient()
+  const { data, error } = await client
+    .from('subscription_history')
+    .select('id, user_id, action, justification, file_path, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+  if (error) throw mapSupabaseError(error)
+  return (data ?? []).map((row) => mapSubscriptionHistoryRow(row as SubscriptionHistoryRow))
+}
+
+/** Admin-only (RLS): a short-lived URL to open one "ver archivo" evidence file. */
+export async function getSubscriptionEvidenceUrl(filePath: string): Promise<string> {
+  const client = requireClient()
+  const { data, error } = await client.storage
+    .from(SUBSCRIPTION_EVIDENCE_BUCKET)
+    .createSignedUrl(filePath, SUBSCRIPTION_EVIDENCE_SIGNED_URL_TTL_SECONDS)
+  if (error) throw mapSupabaseError(error)
+  return data.signedUrl
 }
 
 /** Error from an Edge Function call, with the HTTP status when available (e.g. for 409 field errors). */

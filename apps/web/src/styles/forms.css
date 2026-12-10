@@ -49,6 +49,40 @@
   flex-wrap: wrap;
 }
 
+/* Subscription activate/deactivate: justification textarea + evidence file, in one row. */
+.subscription-action-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.subscription-action-row > .field {
+  flex: 1 1 18rem;
+}
+
+.subscription-action-row__file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+  padding-top: calc(var(--font-size-sm) + var(--space-2));
+}
+
+/* A field-sized label paired with a small info icon (e.g. file restrictions), reused wherever
+   a control (like FileInput) doesn't render its own <label> the way Field does. */
+.field-label-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.field-label-row__text {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-gray-700);
+}
+
 .coords-row > .field {
   flex: 1 1 10rem;
 }
