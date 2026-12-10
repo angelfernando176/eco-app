@@ -25,6 +25,7 @@ interface UserRow {
   first_name: string
   last_name: string
   age_range: string
+  gender: 1 | 2 | 3 | null
   email: string
   type: UserTypeValue
   status: 'active' | 'inactive'
@@ -58,6 +59,7 @@ function mapUserRow(row: UserRow): User {
     firstName: row.first_name,
     lastName: row.last_name,
     ageRange: row.age_range,
+    gender: row.gender,
     email: row.email,
     type: row.type,
     status: row.status,
@@ -97,7 +99,7 @@ export async function listUsers({ page, pageSize, filters, sort }: ListUsersPara
 
   let query = client
     .from('users')
-    .select('id, first_name, last_name, age_range, email, type, status, created_at', { count: 'exact' })
+    .select('id, first_name, last_name, age_range, gender, email, type, status, created_at', { count: 'exact' })
     .eq('status', 'active')
     .order(sortField, { ascending: sortAscending })
     .range(from, to)
@@ -154,7 +156,7 @@ export async function getUser(id: string): Promise<UserWithSubscription> {
   const client = requireClient()
   const { data, error } = await client
     .from('users')
-    .select('id, first_name, last_name, age_range, email, type, status, created_at')
+    .select('id, first_name, last_name, age_range, gender, email, type, status, created_at')
     .eq('id', id)
     .single()
   if (error) throw mapSupabaseError(error)
@@ -169,9 +171,9 @@ export async function updateUser(id: string, input: UserInput): Promise<User> {
   const client = requireClient()
   const { data, error } = await client
     .from('users')
-    .update({ first_name: input.firstName, last_name: input.lastName, age_range: input.ageRange })
+    .update({ first_name: input.firstName, last_name: input.lastName, age_range: input.ageRange, gender: input.gender })
     .eq('id', id)
-    .select('id, first_name, last_name, age_range, email, type, status, created_at')
+    .select('id, first_name, last_name, age_range, gender, email, type, status, created_at')
     .single()
   if (error) throw mapSupabaseError(error)
   return mapUserRow(data as UserRow)

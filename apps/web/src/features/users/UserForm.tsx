@@ -3,6 +3,7 @@ import type { Subscription, User } from '@eco/shared'
 import { Alert, Button, ConfirmDialog, Field } from '../../ui'
 import { AGE_RANGES } from './ageRanges'
 import { activateSubscription, notifySubscriptionActivated, updateUser } from './api'
+import { GENDERS } from './genders'
 import { USER_FIELD_LIMITS } from './limits'
 import { validateUserInput, type UserFieldErrors } from './rules'
 import type { UserInput } from './types'
@@ -12,7 +13,7 @@ function formatActivatedAt(activatedAt: string): string {
 }
 
 function toFormState(user: User): UserInput {
-  return { firstName: user.firstName, lastName: user.lastName, ageRange: user.ageRange }
+  return { firstName: user.firstName, lastName: user.lastName, ageRange: user.ageRange, gender: user.gender ?? GENDERS[0]!.value }
 }
 
 interface UserFormProps {
@@ -36,7 +37,7 @@ export default function UserForm({ user, subscription, onUpdated, onSubscription
 
   const isSubscriptionActive = subscription?.status === 'active'
 
-  function setField<K extends keyof UserInput>(key: K, value: string) {
+  function setField<K extends keyof UserInput>(key: K, value: UserInput[K]) {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
@@ -107,6 +108,18 @@ export default function UserForm({ user, subscription, onUpdated, onSubscription
               {AGE_RANGES.map((range) => (
                 <option key={range} value={range}>
                   {range}
+                </option>
+              ))}
+            </Field>
+            <Field
+              as="select"
+              label="Género"
+              value={form.gender}
+              onChange={(e) => setField('gender', Number(e.target.value) as UserInput['gender'])}
+            >
+              {GENDERS.map((g) => (
+                <option key={g.value} value={g.value}>
+                  {g.label}
                 </option>
               ))}
             </Field>

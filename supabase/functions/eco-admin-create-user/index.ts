@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
         type: 'invite',
         email: input.email,
         options: {
-          data: { first_name: input.firstName, last_name: input.lastName, age_range: input.ageRange },
+          data: { first_name: input.firstName, last_name: input.lastName, age_range: input.ageRange, gender: input.gender },
           redirectTo: siteUrl,
         },
       }))

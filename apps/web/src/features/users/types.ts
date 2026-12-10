@@ -1,4 +1,4 @@
-import type { UserTypeValue } from '@eco/shared'
+import type { Gender, UserTypeValue } from '@eco/shared'
 
 /** User search fields exposed by the list screen (per-field `ilike` filters). */
 export type SearchableField = 'first_name' | 'last_name' | 'age_range' | 'email'
@@ -9,6 +9,7 @@ export interface UserInput {
   firstName: string
   lastName: string
   ageRange: string
+  gender: Gender
 }
 
 /** Input for creating a web/desktop account: adds the email the invitation is sent to. */

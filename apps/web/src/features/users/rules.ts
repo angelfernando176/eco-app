@@ -1,5 +1,6 @@
 import { isValidEmail } from '../businesses/rules'
 import { AGE_RANGES } from './ageRanges'
+import { GENDERS } from './genders'
 import { USER_FIELD_LIMITS } from './limits'
 import type { CreateUserInput, UserInput } from './types'
 
@@ -22,6 +23,10 @@ export function validateUserInput(input: UserInput): UserFieldErrors {
 
   if (!AGE_RANGES.includes(input.ageRange)) {
     errors.ageRange = 'Seleccioná un rango de edad válido.'
+  }
+
+  if (!GENDERS.some((g) => g.value === input.gender)) {
+    errors.gender = 'Seleccioná un género válido.'
   }
 
   return errors

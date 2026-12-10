@@ -2,11 +2,18 @@ import { useState, type FormEvent } from 'react'
 import { Alert, Button, Field, PageHeader } from '../../ui'
 import { AGE_RANGES } from './ageRanges'
 import { createWebUser, WebFunctionError } from './api'
+import { GENDERS } from './genders'
 import { USER_FIELD_LIMITS } from './limits'
 import { validateCreateUserInput, type CreateUserFieldErrors } from './rules'
 import type { CreateUserInput } from './types'
 
-const INITIAL_FORM: CreateUserInput = { email: '', firstName: '', lastName: '', ageRange: AGE_RANGES[0] ?? '' }
+const INITIAL_FORM: CreateUserInput = {
+  email: '',
+  firstName: '',
+  lastName: '',
+  ageRange: AGE_RANGES[0] ?? '',
+  gender: GENDERS[0]!.value,
+}
 
 interface CreateOutcome {
   email: string
@@ -26,7 +33,7 @@ export default function UserCreatePage({ onBack, onCreated }: UserCreatePageProp
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [outcome, setOutcome] = useState<CreateOutcome | null>(null)
 
-  function setField<K extends keyof CreateUserInput>(key: K, value: string) {
+  function setField<K extends keyof CreateUserInput>(key: K, value: CreateUserInput[K]) {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
@@ -121,6 +128,19 @@ export default function UserCreatePage({ onBack, onCreated }: UserCreatePageProp
               {AGE_RANGES.map((range) => (
                 <option key={range} value={range}>
                   {range}
+                </option>
+              ))}
+            </Field>
+            <Field
+              as="select"
+              label="Género"
+              value={form.gender}
+              onChange={(e) => setField('gender', Number(e.target.value) as CreateUserInput['gender'])}
+              error={fieldErrors.gender}
+            >
+              {GENDERS.map((g) => (
+                <option key={g.value} value={g.value}>
+                  {g.label}
                 </option>
               ))}
             </Field>

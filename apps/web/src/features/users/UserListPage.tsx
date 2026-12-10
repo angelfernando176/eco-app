@@ -14,6 +14,7 @@ import {
   type DataTableColumn,
 } from '../../ui'
 import { deactivateUser, listUsers, type UserListRow } from './api'
+import { GENDERS } from './genders'
 import { canDeactivateUser } from './rules'
 import type { SearchableField, SortDirection, UserSortField } from './types'
 
@@ -42,6 +43,10 @@ function getFieldValue(user: User, field: SearchableField): string {
 
 function formatType(type: UserTypeValue): string {
   return type === 1 ? 'Web/escritorio' : 'Móvil'
+}
+
+function formatGender(gender: User['gender']): string {
+  return GENDERS.find((g) => g.value === gender)?.label ?? '—'
 }
 
 type FieldFilterState = Partial<Record<SearchableField, string>>
@@ -149,6 +154,7 @@ export default function UserListPage({ profile, onCreate, onEdit }: UserListPage
       sortable: true,
     })),
     { key: 'type', header: 'Tipo', render: (row) => formatType(row.user.type), sortable: true },
+    { key: 'gender', header: 'Género', render: (row) => formatGender(row.user.gender) },
     {
       key: 'subscription',
       header: 'Suscripción',

@@ -18,11 +18,15 @@ export type UserStatus = 'active' | 'inactive'
 /** Rango de edad declarado por el usuario. */
 export type AgeRange = string
 
+/** Género declarado por el usuario (1 Masculino, 2 Femenino, 3 Otro). Nulo para cuentas creadas antes de este campo. */
+export type Gender = 1 | 2 | 3
+
 export interface User {
   id: ID
   firstName: string
   lastName: string
   ageRange: AgeRange
+  gender: Gender | null
   email: string
   type: UserTypeValue
   status: UserStatus

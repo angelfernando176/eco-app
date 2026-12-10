@@ -17,6 +17,7 @@ interface UserRow {
   first_name: string
   last_name: string
   age_range: string
+  gender: 1 | 2 | 3 | null
   email: string
   type: 1 | 2
   status: 'active' | 'inactive'
@@ -29,6 +30,7 @@ function mapUserRow(row: UserRow): User {
     firstName: row.first_name,
     lastName: row.last_name,
     ageRange: row.age_range,
+    gender: row.gender,
     email: row.email,
     type: row.type,
     status: row.status,
@@ -67,7 +69,7 @@ export function useProfile(session: Session | null): UseProfileResult {
       try {
         const { data: userRow, error: userError } = await client
           .from('users')
-          .select('id, first_name, last_name, age_range, email, type, status, created_at')
+          .select('id, first_name, last_name, age_range, gender, email, type, status, created_at')
           .eq('auth_user_id', session!.user.id)
           .maybeSingle()
         if (userError) throw userError
