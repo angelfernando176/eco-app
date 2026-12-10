@@ -239,6 +239,36 @@
   font-family: inherit;
 }
 
+.field__password-wrap {
+  position: relative;
+  display: flex;
+}
+
+.field__password-wrap .field__control {
+  flex: 1;
+  padding-right: calc(var(--space-3) + 1.75rem);
+}
+
+.field__password-toggle {
+  position: absolute;
+  right: var(--space-2);
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  padding: var(--space-1);
+  line-height: 1;
+  font-size: var(--font-size-base);
+  cursor: pointer;
+  color: var(--color-gray-500);
+}
+
+.field__password-toggle:focus-visible {
+  outline: none;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--focus-ring);
+}
+
 /* Card */
 .card {
   background: white;

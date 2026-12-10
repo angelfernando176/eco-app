@@ -1,5 +1,6 @@
 import {
   useId,
+  useState,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -33,6 +34,8 @@ export default function Field(props: FieldProps) {
   const generatedId = useId()
   const { label, hint, error, showCounter, as = 'input', id, className, ...rest } = props
   const controlId = id ?? generatedId
+  const [revealed, setRevealed] = useState(false)
+  const isPassword = as === 'input' && (rest as InputHTMLAttributes<HTMLInputElement>).type === 'password'
   const hintId = hint ? `${controlId}-hint` : undefined
   const errorId = error ? `${controlId}-error` : undefined
   const counterId = showCounter ? `${controlId}-counter` : undefined
@@ -67,6 +70,27 @@ export default function Field(props: FieldProps) {
           aria-invalid={Boolean(error)}
           {...(rest as TextareaHTMLAttributes<HTMLTextAreaElement>)}
         />
+      ) : isPassword ? (
+        <div className="field__password-wrap">
+          <input
+            id={controlId}
+            className={controlClasses}
+            aria-describedby={describedBy}
+            aria-invalid={Boolean(error)}
+            {...(rest as InputHTMLAttributes<HTMLInputElement>)}
+            type={revealed ? 'text' : 'password'}
+          />
+          <button
+            type="button"
+            className="field__password-toggle"
+            onClick={() => setRevealed((v) => !v)}
+            aria-label={revealed ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+            aria-pressed={revealed}
+            tabIndex={-1}
+          >
+            {revealed ? '🙈' : '👁️'}
+          </button>
+        </div>
       ) : (
         <input
           id={controlId}
