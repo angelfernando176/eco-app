@@ -42,13 +42,20 @@ Continuación de web-users.md.
   (`rules.ts` valida: justificación siempre obligatoria, archivo obligatorio solo al activar).
 - [x] T4: Web — `SubscriptionHistoryModal.tsx` (tabla Acción/Desde/Hasta/Justificación/Ver archivo,
   orden cronológico ascendente; "Hasta" = fecha del siguiente movimiento, vacío si es el más reciente).
-- [x] T5: Verificación — typecheck + build OK (ambos pasan). Revisión de seguridad manual (RLS de
-  `subscription_history` y del bucket admin-only, RPC security definer con `search_path` fijo y
-  chequeo `is_admin()` propio pese al grant a `authenticated`, validaciones de archivo/justificación
-  espejadas cliente+RPC). pgTAP (`0015_subscription_history_test.sql`, 14 asserts) escrito pero NO
-  ejecutado: Docker Desktop no está corriendo en esta máquina (verificador no disponible). Correr
-  `bash supabase/tests/harness/run.sh` cuando Docker esté disponible, o `supabase test db` contra
-  un proyecto local, antes de confiar en la RPC en producción.
+- [x] T5: Verificación — typecheck + build OK. Docker Desktop se levantó, se aplicó la migración
+  0015 al stack local (`supabase db push`) y se corrió `supabase test db`: las 16 aserciones de
+  `0015_subscription_history_test.sql` pasan (RPC + RLS de tabla y Storage, incluyendo el caso
+  positivo de admin subiendo/leyendo en el bucket). Fallas preexistentes y no relacionadas
+  observadas en 0006/0007 (fixtures desactualizados contra migraciones 0009/0011/0012) y en
+  `tests/harness/stubs.sql` (el runner de `supabase test db` lo toma como archivo de test por
+  error) — fuera de alcance de este cambio. No se hizo click-through interactivo en navegador real
+  (sin herramienta de automatización de navegador disponible en este entorno).
+- [x] T6 (ajuste pedido): tamaño máximo de archivo bajado de 10 MB a 150 KB (bucket Storage +
+  validación cliente), con un ícono de información (`InfoTooltip`) junto al label del archivo que
+  muestra el límite y los tipos aceptados (JPEG, PNG, WEBP, PDF).
+- Desplegado: commit `4c26d6c` mergeado a `main` y pusheado a `origin/main`. Migración 0015
+  aplicada también al proyecto Supabase de producción (`jtrrqbnxhxxqjcpizjuy`) vía
+  `supabase db push --remote --yes`, con autorización explícita del usuario.
 
 ## Notas de seguridad (revisión manual, item de riesgo: seguridad)
 - `subscription_history`: solo política SELECT (`ECO.is_admin()`); sin INSERT/UPDATE/DELETE de
