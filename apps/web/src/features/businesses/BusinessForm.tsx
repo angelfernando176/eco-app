@@ -81,6 +81,8 @@ export default function BusinessForm({ profile, isAdmin, plan, business, onCreat
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null)
   const [coordsHelpOpen, setCoordsHelpOpen] = useState(false)
+  const [coordsPaste, setCoordsPaste] = useState('')
+  const [coordsPasteError, setCoordsPasteError] = useState<string | null>(null)
   const [addressLookup, setAddressLookup] = useState<AddressLookupState>({ status: 'idle' })
 
   const showOwnerPicker = isAdmin && isCreate
@@ -162,6 +164,27 @@ export default function BusinessForm({ profile, isAdmin, plan, business, onCreat
 
   function discardAddressLookup() {
     setAddressLookup({ status: 'idle' })
+  }
+
+  function closeCoordsHelp() {
+    setCoordsHelpOpen(false)
+    setCoordsPaste('')
+    setCoordsPasteError(null)
+  }
+
+  function handleAcceptCoordsPaste() {
+    const parts = coordsPaste.split(',')
+    const lat = parts[0] !== undefined ? parseCoordinate(parts[0]) : Number.NaN
+    const lon = parts[1] !== undefined ? parseCoordinate(parts[1]) : Number.NaN
+
+    if (parts.length !== 2 || Number.isNaN(lat) || Number.isNaN(lon)) {
+      setCoordsPasteError('Pegá las coordenadas en el formato "latitud, longitud", tal como las copiaste de Google Maps.')
+      return
+    }
+
+    setField('latitude', String(lat))
+    setField('longitude', String(lon))
+    closeCoordsHelp()
   }
 
   function handleRucChange(event: ChangeEvent<HTMLInputElement>) {
@@ -292,7 +315,17 @@ export default function BusinessForm({ profile, isAdmin, plan, business, onCreat
         <h3 className="form-section__title">Ubicación</h3>
 
         <div className="form-subsection">
-          <h4 className="form-subsection__title">Coordenadas</h4>
+          <div className="field-label-row">
+            <h4 className="form-subsection__title">Coordenadas</h4>
+            <button
+              type="button"
+              className="coords-help-trigger"
+              aria-label="Pasos para copiar coordenadas desde Google maps"
+              onClick={() => setCoordsHelpOpen(true)}
+            >
+              ¿?
+            </button>
+          </div>
           <div className="coords-row">
             <Field
               label="Latitud"
@@ -312,14 +345,6 @@ export default function BusinessForm({ profile, isAdmin, plan, business, onCreat
               placeholder="-78.467834"
               required
             />
-            <button
-              type="button"
-              className="coords-help-trigger"
-              aria-label="¿Cómo obtener la latitud y longitud?"
-              onClick={() => setCoordsHelpOpen(true)}
-            >
-              ¿?
-            </button>
           </div>
           <div>
             <Button
@@ -406,20 +431,33 @@ export default function BusinessForm({ profile, isAdmin, plan, business, onCreat
         </section>
       )}
 
-      <Modal open={coordsHelpOpen} title="¿Cómo obtener la latitud y longitud?" onClose={() => setCoordsHelpOpen(false)}>
+      <Modal open={coordsHelpOpen} title="Pasos para copiar coordenadas desde Google maps" onClose={closeCoordsHelp}>
         <p>
-          Abrí Google Maps y hacé clic derecho (o mantené presionado en el celular) sobre el lugar exacto del
-          negocio.
+          En <a href="https://www.google.com/maps" target="_blank" rel="noreferrer">Google Maps</a>, ubicá el lugar de
+          tu negocio.
         </p>
-        <p>
-          En el menú que aparece, tocá las coordenadas que se muestran arriba (por ejemplo{' '}
-          <strong>-0.180653, -78.467834</strong>) para copiarlas.
-        </p>
+        <p>Luego hacé clic derecho sobre el lugar del negocio y elegí las coordenadas que aparecen arriba del menú.</p>
         <p>
           El primer número es la <strong>latitud</strong> y el segundo es la <strong>longitud</strong>. Pegá cada
           uno en su campo correspondiente.
         </p>
         <p>Las coordenadas usan formato de grados decimales (por ejemplo, con punto o coma como separador).</p>
+        <p>Podés copiar las coordenadas a continuación y se van a ubicar automáticamente en los campos latitud y longitud:</p>
+        <Field
+          label="Coordenadas copiadas"
+          value={coordsPaste}
+          onChange={(e) => {
+            setCoordsPaste(e.target.value)
+            setCoordsPasteError(null)
+          }}
+          placeholder="Pegá aquí las coordenadas"
+          error={coordsPasteError ?? undefined}
+        />
+        <div className="cluster">
+          <Button type="button" onClick={handleAcceptCoordsPaste}>
+            Aceptar
+          </Button>
+        </div>
       </Modal>
 
       {submitError && <Alert tone="error">{submitError}</Alert>}
