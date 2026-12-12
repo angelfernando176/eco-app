@@ -48,13 +48,22 @@ export function validateProductName(name: string): string | null {
   return null
 }
 
+/** Extracts a usable message from an Error, a Postgrest-error-shaped object (`{ message }`), or anything else. */
+function extractErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message
+  if (typeof error === 'object' && error !== null && typeof (error as { message?: unknown }).message === 'string') {
+    return (error as { message: string }).message
+  }
+  return String(error)
+}
+
 /**
  * Maps an already-extracted error message (edge function `{ error }` body, RPC
  * error, or raw Error) to Spanish. Pure/sync: the caller is responsible for
  * extracting the response body from a FunctionsHttpError before calling this.
  */
 export function mapUploadErrorToSpanish(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = extractErrorMessage(error)
 
   if (message.includes('skill limit exceeded')) {
     return 'Ya alcanzaste el máximo de skills para tu plan.'
@@ -79,7 +88,7 @@ export function mapUploadErrorToSpanish(error: unknown): string {
  * can surface raw Postgres schema details (table/column/constraint names).
  */
 export function mapReadErrorToSpanish(context: string, error: unknown): Error {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = extractErrorMessage(error)
 
   if (/network|fetch|timeout/i.test(message)) {
     return new Error('Sin conexión a internet. Intentá nuevamente.')
