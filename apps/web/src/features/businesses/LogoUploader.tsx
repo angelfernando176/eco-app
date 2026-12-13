@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import type { Business } from '@eco/shared'
-import { Alert, ConfirmDialog, FileInput } from '../../ui'
+import { Alert, Button, ConfirmDialog, FileInput } from '../../ui'
 import { setBusinessLogo, removeBusinessLogo } from '../catalog/api'
 import { validateMediaFile } from '../storage/mediaStorage'
 import type { PlanLimits } from '../plan/limits'
+import SubscriptionPopup from '../subscriptions/SubscriptionPopup'
 
 interface LogoUploaderProps {
   business: Business
@@ -15,12 +16,19 @@ export default function LogoUploader({ business, plan, onChanged }: LogoUploader
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false)
+  const [subscriptionPopupOpen, setSubscriptionPopupOpen] = useState(false)
 
   if (!plan.canUploadLogo) {
     return (
       <section className="form-section">
         <h3 className="form-section__title">Logo</h3>
-        <span className="field__hint">Tu plan no permite cargar un logo. Activá una suscripción para habilitarlo.</span>
+        <span className="field__hint">
+          Tu plan no permite cargar un logo. Activá una suscripción para habilitarlo.{' '}
+          <Button type="button" variant="link" onClick={() => setSubscriptionPopupOpen(true)}>
+            Activar suscripción
+          </Button>
+        </span>
+        <SubscriptionPopup open={subscriptionPopupOpen} onClose={() => setSubscriptionPopupOpen(false)} />
       </section>
     )
   }

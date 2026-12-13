@@ -1,4 +1,4 @@
-import type { Gender, SubscriptionHistoryAction, UserTypeValue } from '@eco/shared'
+import type { Gender, SubscriptionHistoryAction, SubscriptionHistoryEntry, UserTypeValue } from '@eco/shared'
 
 /** User search fields exposed by the list screen (per-field `ilike` filters). */
 export type SearchableField = 'first_name' | 'last_name' | 'age_range' | 'email'
@@ -33,12 +33,16 @@ export interface UserListSort {
 }
 
 /** Per-row subscription state shown as a badge in the user list (avoids N+1 queries). */
-export type SubscriptionBadgeState = 'active' | 'none'
+export type SubscriptionBadgeState = 'active' | 'pending' | 'none'
 
-/** Input for `setSubscriptionStatus`: the file is required for 'activation', optional for
- * 'deactivation' (validated both client-side and by the `set_subscription_status` RPC). */
+export type { SubscriptionHistoryEntry }
+
+/** Input for `setSubscriptionStatus`: admin-only action (never 'solicitud', which is
+ * self-service and has no justification/file from an admin). The file is required for
+ * 'activation', optional for 'deactivation' (validated both client-side and by the
+ * `set_subscription_status` RPC). */
 export interface SubscriptionStatusChangeInput {
-  action: SubscriptionHistoryAction
+  action: Exclude<SubscriptionHistoryAction, 'solicitud'>
   justification: string
   file: File | null
 }

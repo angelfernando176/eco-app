@@ -7,6 +7,7 @@ import {
   DataTable,
   EditIcon,
   IconButton,
+  InfoTooltip,
   PageHeader,
   Pagination,
   Tag,
@@ -158,9 +159,23 @@ export default function UserListPage({ profile, onCreate, onEdit }: UserListPage
     {
       key: 'subscription',
       header: 'Suscripción',
-      render: (row) => (
-        <Tag>{row.subscriptionState === 'active' ? 'Activa' : 'Sin suscripción'}</Tag>
-      ),
+      render: (row) => {
+        if (row.subscriptionState === 'active') return <Tag>Activa</Tag>
+        if (row.subscriptionState === 'pending') {
+          return (
+            <div className="cluster">
+              <Tag>Suscripción pendiente</Tag>
+              <InfoTooltip
+                label="Información sobre la suscripción pendiente"
+                lines={[
+                  'Para revisar datos relacionados con la solicitud de la suscripción (tiempo de suscripción y comprobante de pago) debe ingresar a la opción: Historial de suscripción',
+                ]}
+              />
+            </div>
+          )
+        }
+        return <Tag>Sin suscripción</Tag>
+      },
     },
   ]
 

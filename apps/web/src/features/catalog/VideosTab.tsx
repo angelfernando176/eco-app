@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Button, ConfirmDialog, Field, FileInput, InfoTooltip } from '../../ui'
 import type { BusinessTabProps } from '../businesses/tabTypes'
 import { isUnderLimit } from '../plan/rules'
+import SubscriptionPopup from '../subscriptions/SubscriptionPopup'
 import { addVideo, deleteVideo, listProducts, listVideos, replaceVideo } from './api'
 import type { Product, Video } from './types'
 
@@ -30,6 +31,7 @@ export default function VideosTab({ business, plan }: BusinessTabProps) {
 
   const [deletingVideoId, setDeletingVideoId] = useState<string | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [subscriptionPopupOpen, setSubscriptionPopupOpen] = useState(false)
 
   function reload() {
     setLoading(true)
@@ -119,8 +121,12 @@ export default function VideosTab({ business, plan }: BusinessTabProps) {
     return (
       <div className="stack">
         <Alert tone="info">
-          Tu plan no permite cargar videos. Activá una suscripción para habilitarlos.
+          Tu plan no permite cargar videos. Activá una suscripción para habilitarlos.{' '}
+          <Button type="button" variant="link" onClick={() => setSubscriptionPopupOpen(true)}>
+            Activar suscripción
+          </Button>
         </Alert>
+        <SubscriptionPopup open={subscriptionPopupOpen} onClose={() => setSubscriptionPopupOpen(false)} />
 
         {videos.length === 0 && <p>Este negocio todavía no tiene videos.</p>}
 

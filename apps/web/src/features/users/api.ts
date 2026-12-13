@@ -1,10 +1,11 @@
 import { FunctionsHttpError } from '@supabase/supabase-js'
-import type { Subscription, SubscriptionHistoryEntry, User, UserTypeValue } from '@eco/shared'
+import type { Subscription, User, UserTypeValue } from '@eco/shared'
 import { supabase } from '../../lib/supabase'
 import type {
   CreateUserInput,
   SearchableField,
   SubscriptionBadgeState,
+  SubscriptionHistoryEntry,
   SubscriptionStatusChangeInput,
   UserInput,
   UserListFilters,
@@ -44,6 +45,11 @@ interface SubscriptionRow {
   activated_at: string | null
 }
 
+interface SubscriptionStateRow {
+  user_id: string
+  status: 'active' | 'inactive' | 'pending'
+}
+
 function requireClient() {
   if (!supabase) throw new Error('Supabase no está configurado.')
   return supabase
@@ -79,9 +85,10 @@ function mapSubscriptionRow(row: SubscriptionRow): Subscription {
 interface SubscriptionHistoryRow {
   id: string
   user_id: string
-  action: 'activation' | 'deactivation'
+  action: 'activation' | 'deactivation' | 'solicitud'
   justification: string
   file_path: string | null
+  requested_months: number | null
   created_at: string
 }
 
@@ -92,6 +99,7 @@ function mapSubscriptionHistoryRow(row: SubscriptionHistoryRow): SubscriptionHis
     action: row.action,
     justification: row.justification,
     filePath: row.file_path,
+    requestedMonths: row.requested_months,
     createdAt: row.created_at,
   }
 }
@@ -163,11 +171,11 @@ async function loadSubscriptionStates(userIds: string[]): Promise<Map<string, Su
     .from('subscriptions')
     .select('user_id, status')
     .in('user_id', userIds)
-    .eq('status', 'active')
+    .in('status', ['active', 'pending'])
   if (error) throw mapSupabaseError(error)
 
-  for (const row of data ?? []) {
-    result.set((row as { user_id: string }).user_id, 'active')
+  for (const row of (data ?? []) as SubscriptionStateRow[]) {
+    result.set(row.user_id, row.status === 'active' ? 'active' : 'pending')
   }
   return result
 }
@@ -258,7 +266,7 @@ export async function listSubscriptionHistory(userId: string): Promise<Subscript
   const client = requireClient()
   const { data, error } = await client
     .from('subscription_history')
-    .select('id, user_id, action, justification, file_path, created_at')
+    .select('id, user_id, action, justification, file_path, requested_months, created_at')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
   if (error) throw mapSupabaseError(error)
