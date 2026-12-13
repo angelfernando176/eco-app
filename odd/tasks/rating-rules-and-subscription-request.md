@@ -72,7 +72,7 @@ subscription request flow with an enriched subscription history table.
 
 ## Tasks
 
-- [ ] T1 — DB migration: add 'pending' to subscriptions.status check; add a
+- [x] T1 — DB migration: add 'pending' to subscriptions.status check; add a
   request/solicitud action to subscription_history (+ requested_months column);
   RPC `ECO.request_subscription` (self-service, authenticated, not admin) that
   validates months in (1,6,12), requires a receipt file, blocks duplicate
@@ -80,33 +80,35 @@ subscription request flow with an enriched subscription history table.
   pending; storage policy allowing authenticated users to upload their own
   receipt (admin-only read, matching existing bucket pattern). Route: inline
   (schema/contract change, high risk item 1/3 — flag for review).
-  Spec: S8, S9, S10, S11. Commit: (pending)
-- [ ] T2 — DB migration: `submit_rating` RPC — enforce 1 rating per
+  Spec: S8, S9, S10, S11. Commit: 183703c
+- [x] T2 — DB migration: `submit_rating` RPC — enforce 1 rating per
   (mobile_user_id, business_id) per rolling 24h, and require non-empty comment.
   Route: inline (contract change to existing RPC used by shipped mobile app —
-  risk item 3). Spec: S1, S2. Commit: (pending)
-- [ ] T3 — DB migration: rating deletion — new audit table (or reuse) to count
+  risk item 3). Spec: S1, S2. Commit: ef0c05e
+- [x] T3 — DB migration: rating deletion — new audit table (or reuse) to count
   deletions per user per rolling 24h; RPC `ECO.delete_rating` enforcing: admin
   deletes any rating unlimited; business-owner deletes only 1-3 star ratings on
   businesses they own, max 2/day (no subscription) or 10/day (active
-  subscription), counted per user across all their businesses. Route: inline
-  (data-deletion risk item 1). Spec: S5. Commit: (pending)
-- [ ] T4 — Mobile: RateTab — daily-limit UX (disable/explain when already rated
+  subscription), counted per user across all their businesses. Route:
+  delegated worker (disjoint supabase/** surface). Spec: S5. Commit: 3c54333
+- [x] T4 — Mobile: RateTab — daily-limit UX (disable/explain when already rated
   in last 24h), make comentario required (validation + submit blocked), add
   info icon next to the label with the two-part alert. Route: worker (mobile
-  surface, independent of web). Spec: S1, S2, S3. Commit: (pending)
-- [ ] T5 — Web: SubscriptionPopup component (S8) + wire the "Activar
+  surface, independent of web). Spec: S1, S2, S3. Commit: 6c0f8f3
+- [x] T5 — Web: SubscriptionPopup component (S8) + wire the "Activar
   suscripción" link into LogoUploader, ProductImages, VideosTab, SkillsTab
   messages (S6/S7/S13/S14/S15); call `request_subscription` RPC on submit.
-  Route: worker. Spec: S6-S9. Commit: (pending)
-- [ ] T6 — Web: new "Calificaciones" tab in BusinessDetailPage; list ratings for
+  Route: worker. Spec: S6-S9. Commit: 70468cd (no test runner exists in
+  apps/web; verified via typecheck only)
+- [x] T6 — Web: new "Calificaciones" tab in BusinessDetailPage; list ratings for
   the business, allow delete per S5 rules via `delete_rating` RPC, show
-  remaining daily quota. Route: worker. Spec: S4, S5. Commit: (pending)
-- [ ] T7 — Web: SubscriptionHistoryModal — pagination (15/page), sortable
+  remaining daily quota. Route: worker. Spec: S4, S5. Commit: d2bc727
+- [x] T7 — Web: SubscriptionHistoryModal — pagination (15/page), sortable
   columns (default "desde" desc), wider layout, two-line desde/hasta, wrapped
   justificación; UserListPage — show "Suscripción pendiente" tag + tooltip
   icon (S9's admin-facing part). Route: worker. Spec: S9 (admin side), S12.
-  Commit: (pending)
+  Commit: 76bd155 (also widened @eco/shared's SubscriptionHistoryAction to
+  include 'solicitud' instead of a locally duplicated type).
 
 ## Log
 
