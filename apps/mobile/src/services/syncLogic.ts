@@ -21,10 +21,47 @@ export function validateRatingInput(input: RatingInput): RatingValidationError |
   if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) {
     return { field: 'rating', message: 'La calificación debe ser un número entre 1 y 5.' }
   }
+  if (!input.comentario.trim()) {
+    return { field: 'comentario', message: 'El comentario es obligatorio.' }
+  }
   if (input.comentario.trim().length > 500) {
     return { field: 'comentario', message: 'El comentario debe tener como máximo 500 caracteres.' }
   }
   return null
+}
+
+/** Shown by the info icon next to the "Comentario" label on the rating form. */
+export const RATING_COMMENT_INFO_ALERT = {
+  title: 'Sobre el comentario',
+  message:
+    'El comentario es obligatorio para registrar una calificación. Evita el uso de lenguaje ofensivo: hacerlo pone en riesgo la desactivación de tu cuenta.',
+}
+
+/** Shown on the rating form when a local recent rating already covers this business. */
+export const RATING_DAILY_LIMIT_MESSAGE =
+  'Ya calificaste este negocio en las últimas 24 horas. Podrás volver a calificarlo cuando se cumpla ese plazo.'
+
+export interface LocalRatingRecord {
+  businessId: string
+  createdAt: string
+}
+
+/**
+ * Client-side convenience check mirroring the server's authoritative rolling 24h limit per
+ * (mobile user, business). Local records already belong to a single device user, so only the
+ * business needs matching here.
+ */
+export function hasRecentLocalRating(
+  ratings: LocalRatingRecord[],
+  businessId: string,
+  now: Date,
+  windowHours = 24
+): boolean {
+  const windowMs = windowHours * 60 * 60 * 1000
+  return ratings.some(
+    (ratingRecord) =>
+      ratingRecord.businessId === businessId && now.getTime() - new Date(ratingRecord.createdAt).getTime() < windowMs
+  )
 }
 
 export interface RatingPayload {
@@ -97,4 +134,29 @@ export function mapSyncErrorToSpanish(error: unknown): string {
     return 'Sin conexión a internet. Se reintentará más adelante.'
   }
   return `No se pudo sincronizar: ${message}`
+}
+
+export interface SyncOutcomeInput {
+  error?: string
+  ratingsPending: number
+}
+
+export interface SyncOutcome {
+  kind: 'synced' | 'offline' | 'error'
+  message: string
+}
+
+/**
+ * Decides what the rating form should show after a sync attempt. A non-empty `error` always wins:
+ * it carries the mapped server/network message (see mapSyncErrorToSpanish) and must reach the
+ * user instead of being overridden by the generic offline/synced copy.
+ */
+export function describeSyncOutcome(result: SyncOutcomeInput): SyncOutcome {
+  if (result.error) {
+    return { kind: 'error', message: result.error }
+  }
+  if (result.ratingsPending === 0) {
+    return { kind: 'synced', message: '¡Gracias! Tu calificación fue enviada.' }
+  }
+  return { kind: 'offline', message: 'Guardamos tu calificación y se enviará cuando haya conexión.' }
 }
