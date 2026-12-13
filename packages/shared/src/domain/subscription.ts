@@ -9,15 +9,17 @@ export interface Subscription {
   activatedAt: string | null
 }
 
-export type SubscriptionHistoryAction = 'activation' | 'deactivation'
+export type SubscriptionHistoryAction = 'activation' | 'deactivation' | 'solicitud'
 
 /** One row of `subscription_history`: `filePath` is the Storage object path, or null
- * when the action (only possible for a deactivation) was not justified with a file. */
+ * when the action (only possible for a deactivation) was not justified with a file.
+ * `requestedMonths` is set only for a 'solicitud' row (the duration the user chose: 1, 6 or 12). */
 export interface SubscriptionHistoryEntry {
   id: ID
   userId: ID
   action: SubscriptionHistoryAction
   justification: string
   filePath: string | null
+  requestedMonths: number | null
   createdAt: string
 }
