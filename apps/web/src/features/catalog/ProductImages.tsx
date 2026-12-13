@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, ConfirmDialog, Field, FileInput, InfoTooltip } from '../../ui'
 import { isUnderLimit } from '../plan/rules'
+import SubscriptionPopup from '../subscriptions/SubscriptionPopup'
 import { addProductImage, deleteProductImage, updateProductImage } from './api'
 import { CATALOG_FIELD_LIMITS, validateImageDescription } from './rules'
 import type { Product, ProductImage } from './types'
@@ -38,6 +39,7 @@ export default function ProductImages({ product, images, canManage, imagesLimit,
 
   const [deletingImageId, setDeletingImageId] = useState<string | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [subscriptionPopupOpen, setSubscriptionPopupOpen] = useState(false)
 
   const atLimit = !isUnderLimit(images.length, imagesLimit)
   const counterLabel = imagesLimit === null ? `${images.length} imágenes` : `${images.length} de ${imagesLimit} imágenes`
@@ -46,8 +48,12 @@ export default function ProductImages({ product, images, canManage, imagesLimit,
     return (
       <div className="product-images">
         <span className="field__hint">
-          Tu plan no permite cargar imágenes. Activá una suscripción para habilitarlas.
+          Tu plan no permite cargar imágenes. Activá una suscripción para habilitarlas.{' '}
+          <Button type="button" variant="link" onClick={() => setSubscriptionPopupOpen(true)}>
+            Activar suscripción
+          </Button>
         </span>
+        <SubscriptionPopup open={subscriptionPopupOpen} onClose={() => setSubscriptionPopupOpen(false)} />
         {images.length > 0 && (
           <div className="product-images__grid">
             {images.map((image) => (
