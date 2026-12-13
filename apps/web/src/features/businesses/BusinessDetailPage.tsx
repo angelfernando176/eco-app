@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Business, User } from '@eco/shared'
 import { Alert, Button, PageHeader, Tabs, type TabItem } from '../../ui'
 import MenuTab from '../catalog/MenuTab'
+import RatingsTab from '../catalog/RatingsTab'
 import SkillsTab from '../catalog/SkillsTab'
 import VideosTab from '../catalog/VideosTab'
 import { getPlanLimits } from '../plan/rules'
@@ -79,6 +80,12 @@ export default function BusinessDetailPage({
       disabled: isCreate,
       disabledHint: isCreate ? CREATE_FIRST_HINT : undefined,
     },
+    {
+      id: 'ratings',
+      label: 'Calificaciones',
+      disabled: isCreate,
+      disabledHint: isCreate ? CREATE_FIRST_HINT : undefined,
+    },
   ]
 
   return (
@@ -119,6 +126,7 @@ export default function BusinessDetailPage({
           {activeTab === 'menu' && business && <MenuTab business={business} plan={plan} isAdmin={isAdmin} />}
           {activeTab === 'videos' && business && <VideosTab business={business} plan={plan} isAdmin={isAdmin} />}
           {activeTab === 'skills' && business && <SkillsTab business={business} plan={plan} isAdmin={isAdmin} />}
+          {activeTab === 'ratings' && business && <RatingsTab business={business} plan={plan} isAdmin={isAdmin} />}
         </Tabs>
       )}
     </div>
