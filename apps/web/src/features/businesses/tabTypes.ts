@@ -6,4 +6,5 @@ export interface BusinessTabProps {
   business: Business
   plan: PlanLimits
   isAdmin: boolean
+  hasActiveSubscription: boolean
 }

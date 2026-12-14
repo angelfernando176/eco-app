@@ -62,11 +62,20 @@ interface BusinessFormProps {
   isAdmin: boolean
   plan: PlanLimits
   business: Business | null
+  hasActiveSubscription: boolean
   onCreated: (business: Business) => void
   onUpdated: (business: Business) => void
 }
 
-export default function BusinessForm({ profile, isAdmin, plan, business, onCreated, onUpdated }: BusinessFormProps) {
+export default function BusinessForm({
+  profile,
+  isAdmin,
+  plan,
+  business,
+  hasActiveSubscription,
+  onCreated,
+  onUpdated,
+}: BusinessFormProps) {
   const isCreate = business === null
   const [form, setForm] = useState<FormState>(() => toFormState(business))
   const [fieldErrors, setFieldErrors] = useState<BusinessFieldErrors>({})
@@ -423,7 +432,12 @@ export default function BusinessForm({ profile, isAdmin, plan, business, onCreat
       </section>
 
       {business ? (
-        <LogoUploader business={business} plan={plan} onChanged={onUpdated} />
+        <LogoUploader
+          business={business}
+          plan={plan}
+          hasActiveSubscription={hasActiveSubscription}
+          onChanged={onUpdated}
+        />
       ) : (
         <section className="form-section">
           <h3 className="form-section__title">Logo</h3>

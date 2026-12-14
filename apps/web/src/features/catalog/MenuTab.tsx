@@ -9,7 +9,7 @@ import type { Product, ProductImage, ProductInput } from './types'
 
 const CURRENCY_FORMATTER = new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD' })
 
-export default function MenuTab({ business, plan, isAdmin }: BusinessTabProps) {
+export default function MenuTab({ business, plan, isAdmin, hasActiveSubscription }: BusinessTabProps) {
   const [products, setProducts] = useState<Product[]>([])
   const [images, setImages] = useState<Record<string, ProductImage[]>>({})
   const [loading, setLoading] = useState(true)
@@ -198,6 +198,7 @@ export default function MenuTab({ business, plan, isAdmin }: BusinessTabProps) {
                   canManage={plan.canManageImages}
                   imagesLimit={plan.imagesPerProduct}
                   businessId={business.id}
+                  hasActiveSubscription={hasActiveSubscription}
                   onChanged={() => reloadImagesFor(product.id)}
                 />
               </div>

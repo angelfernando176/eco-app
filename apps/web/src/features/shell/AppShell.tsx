@@ -8,12 +8,14 @@ import BusinessDetailPage from '../businesses/BusinessDetailPage'
 import UserListPage from '../users/UserListPage'
 import UserDetailPage from '../users/UserDetailPage'
 import UserCreatePage from '../users/UserCreatePage'
+import SubscriptionPricesPage from '../subscriptions/SubscriptionPricesPage'
+import PlanLimitsPage from '../plan/PlanLimitsPage'
 
 interface AppShellProps {
   session: Session
 }
 
-type ShellSection = 'businesses' | 'users'
+type ShellSection = 'businesses' | 'users' | 'prices' | 'plan-limits'
 
 type ShellView =
   | { screen: 'list' }
@@ -22,15 +24,15 @@ type ShellView =
   | { screen: 'userCreate' }
 
 export default function AppShell({ session }: AppShellProps) {
-  const { profile, isAdmin, hasActiveSubscription, loading, error, reload } = useProfile(session)
+  const { profile, isAdmin, hasActiveSubscription, planLimitsByPlan, loading, error, reload } = useProfile(session)
   const [section, setSection] = useState<ShellSection>('businesses')
   const [view, setView] = useState<ShellView>({ screen: 'list' })
 
-  /** Non-admins never reach the users section even if view/section state is forced externally. */
-  const effectiveSection: ShellSection = isAdmin ? section : 'businesses'
+  /** Non-admins never reach the users/prices sections even if view/section state is forced externally. */
+  const effectiveSection: ShellSection = isAdmin || section === 'businesses' ? section : 'businesses'
 
   function selectSection(next: ShellSection) {
-    if (next === 'users' && !isAdmin) return
+    if ((next === 'users' || next === 'prices' || next === 'plan-limits') && !isAdmin) return
     setSection(next)
     setView({ screen: 'list' })
   }
@@ -55,6 +57,24 @@ export default function AppShell({ session }: AppShellProps) {
                 onClick={() => selectSection('users')}
               >
                 Usuarios
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                type="button"
+                className={`shell__nav-tab ${section === 'prices' ? 'shell__nav-tab--active' : ''}`}
+                onClick={() => selectSection('prices')}
+              >
+                Precios
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                type="button"
+                className={`shell__nav-tab ${section === 'plan-limits' ? 'shell__nav-tab--active' : ''}`}
+                onClick={() => selectSection('plan-limits')}
+              >
+                Límites de plan
               </button>
             )}
           </nav>
@@ -104,6 +124,7 @@ export default function AppShell({ session }: AppShellProps) {
             profile={profile}
             isAdmin={isAdmin}
             hasActiveSubscription={hasActiveSubscription}
+            planLimitsByPlan={planLimitsByPlan}
             onCreate={() => setView({ screen: 'detail', businessId: null })}
             onEdit={(businessId) => setView({ screen: 'detail', businessId })}
           />
@@ -114,6 +135,7 @@ export default function AppShell({ session }: AppShellProps) {
             profile={profile}
             isAdmin={isAdmin}
             hasActiveSubscription={hasActiveSubscription}
+            planLimitsByPlan={planLimitsByPlan}
             businessId={view.businessId}
             onBack={() => setView({ screen: 'list' })}
           />
@@ -134,6 +156,10 @@ export default function AppShell({ session }: AppShellProps) {
         {!loading && !error && profile && effectiveSection === 'users' && view.screen === 'userCreate' && (
           <UserCreatePage onBack={() => setView({ screen: 'list' })} onCreated={() => setView({ screen: 'list' })} />
         )}
+
+        {!loading && !error && profile && effectiveSection === 'prices' && view.screen === 'list' && <SubscriptionPricesPage />}
+
+        {!loading && !error && profile && effectiveSection === 'plan-limits' && view.screen === 'list' && <PlanLimitsPage />}
       </main>
     </div>
   )

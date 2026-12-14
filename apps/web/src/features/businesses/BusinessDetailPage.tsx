@@ -5,6 +5,7 @@ import MenuTab from '../catalog/MenuTab'
 import RatingsTab from '../catalog/RatingsTab'
 import SkillsTab from '../catalog/SkillsTab'
 import VideosTab from '../catalog/VideosTab'
+import type { PlanLimits } from '../plan/limits'
 import { getPlanLimits } from '../plan/rules'
 import { getBusiness } from './api'
 import BusinessForm from './BusinessForm'
@@ -15,6 +16,7 @@ interface BusinessDetailPageProps {
   profile: User
   isAdmin: boolean
   hasActiveSubscription: boolean
+  planLimitsByPlan: Record<string, PlanLimits>
   businessId: string | null
   onBack: () => void
 }
@@ -23,6 +25,7 @@ export default function BusinessDetailPage({
   profile,
   isAdmin,
   hasActiveSubscription,
+  planLimitsByPlan,
   businessId,
   onBack,
 }: BusinessDetailPageProps) {
@@ -58,7 +61,10 @@ export default function BusinessDetailPage({
   }, [currentId])
 
   const isCreate = currentId === null
-  const plan = useMemo(() => getPlanLimits({ isAdmin, hasActiveSubscription }), [isAdmin, hasActiveSubscription])
+  const plan = useMemo(
+    () => getPlanLimits({ isAdmin, hasActiveSubscription }, planLimitsByPlan),
+    [isAdmin, hasActiveSubscription, planLimitsByPlan],
+  )
 
   const tabs: TabItem[] = [
     { id: 'info', label: 'Información' },
@@ -116,6 +122,7 @@ export default function BusinessDetailPage({
               isAdmin={isAdmin}
               plan={plan}
               business={business}
+              hasActiveSubscription={hasActiveSubscription}
               onCreated={(created) => {
                 setCurrentId(created.id)
                 setBusiness(created)
@@ -123,10 +130,18 @@ export default function BusinessDetailPage({
               onUpdated={(updated) => setBusiness(updated)}
             />
           )}
-          {activeTab === 'menu' && business && <MenuTab business={business} plan={plan} isAdmin={isAdmin} />}
-          {activeTab === 'videos' && business && <VideosTab business={business} plan={plan} isAdmin={isAdmin} />}
-          {activeTab === 'skills' && business && <SkillsTab business={business} plan={plan} isAdmin={isAdmin} />}
-          {activeTab === 'ratings' && business && <RatingsTab business={business} plan={plan} isAdmin={isAdmin} />}
+          {activeTab === 'menu' && business && (
+            <MenuTab business={business} plan={plan} isAdmin={isAdmin} hasActiveSubscription={hasActiveSubscription} />
+          )}
+          {activeTab === 'videos' && business && (
+            <VideosTab business={business} plan={plan} isAdmin={isAdmin} hasActiveSubscription={hasActiveSubscription} />
+          )}
+          {activeTab === 'skills' && business && (
+            <SkillsTab business={business} plan={plan} isAdmin={isAdmin} hasActiveSubscription={hasActiveSubscription} />
+          )}
+          {activeTab === 'ratings' && business && (
+            <RatingsTab business={business} plan={plan} isAdmin={isAdmin} hasActiveSubscription={hasActiveSubscription} />
+          )}
         </Tabs>
       )}
     </div>
