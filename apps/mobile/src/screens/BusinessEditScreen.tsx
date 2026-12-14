@@ -23,6 +23,7 @@ import {
 } from '../services/mobileCatalogAccess'
 import { buildUpdatePayload, validateBusinessInput, type BusinessEditInput, type BusinessFieldError } from '../services/mobileBusinessLogic'
 import { mapUploadErrorToSpanish, validateProductName, validateSkillName } from '../services/mobileContentLogic'
+import { obtenerPlanLimitsLocal, syncPlanLimits } from '../services/planLimitsSync'
 import { commonStyles } from '../styles/common'
 import { colors, spacing, typography } from '../theme'
 
@@ -47,6 +48,11 @@ interface LoadedBusiness {
 }
 
 type TabKey = 'skills' | 'productos' | 'videos'
+
+/** Maps the screen's access role to the plan_limits row key ('none' tiene los mismos límites que "free"). */
+function planKeyFor(role: 'none' | 'subscribed' | 'admin'): 'free' | 'subscribed' | 'admin' {
+  return role === 'none' ? 'free' : role
+}
 
 const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
   { key: 'skills', label: 'Skills' },
@@ -84,6 +90,10 @@ export function BusinessEditScreen({ businessId, role, ownerId, onSaved }: Busin
   useEffect(() => {
     void loadDetail()
   }, [businessId])
+
+  useEffect(() => {
+    void syncPlanLimits()
+  }, [])
 
   async function loadDetail() {
     setLoadingDetail(true)
@@ -298,13 +308,13 @@ export function BusinessEditScreen({ businessId, role, ownerId, onSaved }: Busin
         <View style={styles.tabArea}>
           {visitedTabs.has('skills') ? (
             <View style={hiddenStyle(activeTab !== 'skills')}>
-              <SkillsTab businessId={detail.id} ownerId={detail.ownerId} />
+              <SkillsTab businessId={detail.id} ownerId={detail.ownerId} planKey={planKeyFor(role)} />
             </View>
           ) : null}
 
           {visitedTabs.has('productos') ? (
             <View style={hiddenStyle(activeTab !== 'productos')}>
-              <ProductsTab businessId={detail.id} ownerId={detail.ownerId} />
+              <ProductsTab businessId={detail.id} ownerId={detail.ownerId} planKey={planKeyFor(role)} />
             </View>
           ) : null}
 
@@ -328,9 +338,10 @@ type SectionStatus = 'loading' | 'loaded' | 'empty' | 'error'
 interface SkillsTabProps {
   businessId: string
   ownerId: string
+  planKey: 'free' | 'subscribed' | 'admin'
 }
 
-function SkillsTab({ businessId, ownerId }: SkillsTabProps) {
+function SkillsTab({ businessId, ownerId, planKey }: SkillsTabProps) {
   const [status, setStatus] = useState<SectionStatus>('loading')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [skills, setSkills] = useState<CatalogSkill[]>([])
@@ -339,6 +350,7 @@ function SkillsTab({ businessId, ownerId }: SkillsTabProps) {
   const [adding, setAdding] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [skillsLimit, setSkillsLimit] = useState<number | null>(() => obtenerPlanLimitsLocal(planKey)?.skills ?? null)
 
   async function load() {
     setStatus('loading')
@@ -356,6 +368,12 @@ function SkillsTab({ businessId, ownerId }: SkillsTabProps) {
   useEffect(() => {
     void load()
   }, [businessId])
+
+  useEffect(() => {
+    void syncPlanLimits().then(() => setSkillsLimit(obtenerPlanLimitsLocal(planKey)?.skills ?? null))
+  }, [planKey])
+
+  const atLimit = skillsLimit !== null && skills.length >= skillsLimit
 
   async function handleAgregar() {
     const validationError = validateSkillName(name)
@@ -415,13 +433,21 @@ function SkillsTab({ businessId, ownerId }: SkillsTabProps) {
         />
       )}
 
+      {skillsLimit !== null ? (
+        <Text style={styles.limitHint}>{skills.length} de {skillsLimit} skills</Text>
+      ) : null}
+
       <TextField
         value={name}
         onChangeText={setName}
         placeholder="Ej: delivery, panadería artesanal"
         error={nameError ?? undefined}
+        editable={!atLimit}
       />
-      <Button title="Agregar" onPress={() => void handleAgregar()} loading={adding} />
+      <Button title="Agregar" onPress={() => void handleAgregar()} loading={adding} disabled={atLimit} />
+      {atLimit ? (
+        <Text style={styles.limitHint}>Alcanzaste el límite de skills de tu plan. Eliminá una para agregar otra.</Text>
+      ) : null}
     </View>
   )
 }
@@ -429,9 +455,10 @@ function SkillsTab({ businessId, ownerId }: SkillsTabProps) {
 interface ProductsTabProps {
   businessId: string
   ownerId: string
+  planKey: 'free' | 'subscribed' | 'admin'
 }
 
-function ProductsTab({ businessId, ownerId }: ProductsTabProps) {
+function ProductsTab({ businessId, ownerId, planKey }: ProductsTabProps) {
   const [status, setStatus] = useState<SectionStatus>('loading')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [products, setProducts] = useState<CatalogProduct[]>([])
@@ -440,6 +467,7 @@ function ProductsTab({ businessId, ownerId }: ProductsTabProps) {
   const [adding, setAdding] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [productsLimit, setProductsLimit] = useState<number | null>(() => obtenerPlanLimitsLocal(planKey)?.products ?? null)
 
   async function load() {
     setStatus('loading')
@@ -457,6 +485,12 @@ function ProductsTab({ businessId, ownerId }: ProductsTabProps) {
   useEffect(() => {
     void load()
   }, [businessId])
+
+  useEffect(() => {
+    void syncPlanLimits().then(() => setProductsLimit(obtenerPlanLimitsLocal(planKey)?.products ?? null))
+  }, [planKey])
+
+  const atLimit = productsLimit !== null && products.length >= productsLimit
 
   async function handleAgregar() {
     const validationError = validateProductName(name)
@@ -516,13 +550,21 @@ function ProductsTab({ businessId, ownerId }: ProductsTabProps) {
         />
       )}
 
+      {productsLimit !== null ? (
+        <Text style={styles.limitHint}>{products.length} de {productsLimit} productos/servicios</Text>
+      ) : null}
+
       <TextField
         value={name}
         onChangeText={setName}
         placeholder="Nombre del producto/servicio"
         error={nameError ?? undefined}
+        editable={!atLimit}
       />
-      <Button title="Agregar" onPress={() => void handleAgregar()} loading={adding} />
+      <Button title="Agregar" onPress={() => void handleAgregar()} loading={adding} disabled={atLimit} />
+      {atLimit ? (
+        <Text style={styles.limitHint}>Alcanzaste el límite de productos/servicios de tu plan. Eliminá uno para agregar otro.</Text>
+      ) : null}
     </View>
   )
 }
@@ -575,6 +617,11 @@ function VideosTab({ businessId }: VideosTabProps) {
 }
 
 const styles = StyleSheet.create({
+  limitHint: {
+    color: colors.gray[600],
+    fontSize: typography.size.sm,
+    marginBottom: spacing[2],
+  },
   centered: {
     flex: 1,
     alignItems: 'center',
