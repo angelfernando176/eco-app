@@ -4,11 +4,13 @@ import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { ListRow } from '../components/ListRow'
 import { SectionState } from '../components/SectionState'
+import { SubscriptionPopup } from '../components/SubscriptionPopup'
+import { SubscriptionReviewPopup } from '../components/SubscriptionReviewPopup'
 import { TabBar } from '../components/TabBar'
 import { TextField } from '../components/TextField'
 import { supabase } from '../lib/supabase'
 import { getBusinessDetailAdmin, updateBusinessAdmin } from '../services/adminBusinessApi'
-import { getBusinessAccessDetail, requestSubscriptionActivation } from '../services/businessAccess'
+import { getBusinessAccessDetail } from '../services/businessAccess'
 import {
   addProduct,
   addSkill,
@@ -81,8 +83,8 @@ export function BusinessEditScreen({ businessId, role, ownerId, onSaved }: Busin
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
-  const [activating, setActivating] = useState(false)
-  const [activationResult, setActivationResult] = useState<{ ok: boolean; message: string } | null>(null)
+  const [subscriptionPopupOpen, setSubscriptionPopupOpen] = useState(false)
+  const [subscriptionReviewOpen, setSubscriptionReviewOpen] = useState(false)
 
   const [activeTab, setActiveTab] = useState<TabKey>('skills')
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<TabKey>>(new Set(['skills']))
@@ -141,18 +143,6 @@ export function BusinessEditScreen({ businessId, role, ownerId, onSaved }: Busin
       setLoadError(err instanceof Error ? err.message : 'No se pudo cargar el negocio.')
     } finally {
       setLoadingDetail(false)
-    }
-  }
-
-  async function handleActivarSuscripcion() {
-    setActivating(true)
-    setActivationResult(null)
-    const result = await requestSubscriptionActivation(businessId)
-    setActivating(false)
-    if (result.ok) {
-      setActivationResult({ ok: true, message: 'Se envió tu solicitud. El equipo de ECO se pondrá en contacto.' })
-    } else {
-      setActivationResult({ ok: false, message: result.message })
     }
   }
 
@@ -292,14 +282,13 @@ export function BusinessEditScreen({ businessId, role, ownerId, onSaved }: Busin
               variant="info"
               message="Con la suscripción del negocio puede actualizar la información además de agregar videos, imágenes"
             />
-            <Button
-              title="Activar la suscripción"
-              onPress={() => void handleActivarSuscripcion()}
-              loading={activating}
-            />
-            {activationResult ? (
-              <Banner variant={activationResult.ok ? 'info' : 'error'} message={activationResult.message} />
-            ) : null}
+            <Button title="Activar la suscripción" onPress={() => setSubscriptionPopupOpen(true)} />
+          </View>
+        ) : null}
+
+        {role === 'subscribed' ? (
+          <View style={styles.activationArea}>
+            <Button title="Revisar suscripción" onPress={() => setSubscriptionReviewOpen(true)} />
           </View>
         ) : null}
 
@@ -325,6 +314,13 @@ export function BusinessEditScreen({ businessId, role, ownerId, onSaved }: Busin
           ) : null}
         </View>
       </ScrollView>
+
+      <SubscriptionPopup open={subscriptionPopupOpen} ownerId={ownerId} onClose={() => setSubscriptionPopupOpen(false)} />
+      <SubscriptionReviewPopup
+        open={subscriptionReviewOpen}
+        ownerId={ownerId}
+        onClose={() => setSubscriptionReviewOpen(false)}
+      />
     </View>
   )
 }
