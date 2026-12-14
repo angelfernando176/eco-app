@@ -53,15 +53,15 @@ para la Fase 1 y odd/tasks/mobile-catalog-limits-and-plan-config.md para la Fase
   `eco-subscription-evidence`, llama `request_subscription_mobile`; limpia
   el archivo huérfano si el RPC falla (mismo patrón que
   `eco-mobile-media-upload`). Spec: S3.
-- [ ] T3 — Móvil: `services/mobileSubscriptionApi.ts` (listar precios, pedir
+- [x] T3 — Móvil: `services/mobileSubscriptionApi.ts` (listar precios, pedir
   resumen de suscripción, enviar solicitud con `expo-image-picker` para el
   comprobante — sin soporte de PDF por ahora, solo foto/imagen); componentes
   `SubscriptionPopup`/`SubscriptionReviewPopup` (React Native `Modal`)
   calcados del contenido de los popups web; wiring en `BusinessEditScreen`:
   "Activar la suscripción" (sin suscripción) abre el primero, "Revisar
   suscripción" (con suscripción activa) abre el segundo. Spec: S1, S2.
-- [ ] T4 — Verificación: typecheck de todo el repo + `supabase db reset` +
-  `supabase test db` en verde.
+- [x] T4 — Verificación: typecheck de todo el repo limpio; `supabase db reset`
+  + `supabase test db`: suite completa en verde (Result: PASS).
 
 ## Log
 
