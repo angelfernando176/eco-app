@@ -7,14 +7,14 @@
 # *_test.sql file in supabase/tests. The container is always removed on exit,
 # even on failure. No secrets are used or stored.
 #
-# Usage: bash supabase/tests/harness/run.sh
+# Usage: bash supabase/ci-harness/run.sh
 
 set -euo pipefail
 export MSYS_NO_PATHCONV=1 # prevent git-bash from rewriting /dev/stdin, container paths, etc.
 
 HARNESS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TESTS_DIR="$(cd "${HARNESS_DIR}/.." && pwd)"
-MIGRATIONS_DIR="$(cd "${TESTS_DIR}/../migrations" && pwd)"
+TESTS_DIR="$(cd "${HARNESS_DIR}/../tests" && pwd)"
+MIGRATIONS_DIR="$(cd "${HARNESS_DIR}/../migrations" && pwd)"
 
 CONTAINER_NAME="eco-test-pg"
 IMAGE="postgres:16"

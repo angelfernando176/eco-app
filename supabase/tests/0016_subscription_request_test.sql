@@ -6,7 +6,7 @@
 -- proyecto y no se lee ni se modifica.
 
 begin;
-select plan(13);
+select plan(14);
 
 set search_path to ECO, extensions;
 
@@ -48,6 +48,11 @@ select is(
   'la suscripción queda pending tras request_subscription'
 );
 
+-- subscription_history solo lo puede leer un admin (sin política "propio
+reset role;
+set local role authenticated;
+set local "request.jwt.claims" to '{"sub":"00000000-0000-0000-0000-0000000010a1","app_metadata":{"role":"admin"}}';
+
 select is(
   (select count(*)::int from subscription_history
    where user_id = (select id from users where email = 'req-owner@test.eco') and action = 'solicitud'),
@@ -68,6 +73,10 @@ select is(
   6::smallint,
   'requested_months guarda la duración elegida'
 );
+
+reset role;
+set local role authenticated;
+set local "request.jwt.claims" to '{"sub":"00000000-0000-0000-0000-0000000010b1"}';
 
 -- 4. Segunda solicitud mientras hay una pendiente: rechaza.
 select throws_ok($$
@@ -95,13 +104,20 @@ select is(
 
 reset role;
 
--- 6. Suscripción ya activa: una nueva solicitud se rechaza.
+-- 6. Suscripción ya activa: ahora se admite como solicitud de renovación
+--    (no corta el servicio; ver 0017_subscription_prices_and_expiry_test.sql).
 set local role authenticated;
 set local "request.jwt.claims" to '{"sub":"00000000-0000-0000-0000-0000000010b1"}';
 
-select throws_ok($$
+select lives_ok($$
   select ECO.request_subscription(1, 'req-owner/comprobante-3.png')
-$$, 'P0001', NULL, 'request_subscription: no se puede solicitar con una suscripción ya activa');
+$$, 'request_subscription: una suscripción activa puede pedir renovación');
+
+select is(
+  (select status from subscriptions where user_id = (select id from users where email = 'req-owner@test.eco')),
+  'active',
+  'la suscripción sigue active mientras la renovación está pendiente'
+);
 
 reset role;
 
