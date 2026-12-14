@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import DateTimePicker from '@react-native-community/datetimepicker'
+import { AnalogTimePicker, type ClockMode } from '../components/AnalogTimePicker'
 import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { ListRow } from '../components/ListRow'
@@ -37,6 +39,11 @@ import {
   type BusinessHoursEntry,
   type DayType,
 } from '../services/mobileConfigApi'
+import {
+  listBusinessAppointments,
+  rescheduleAppointment,
+  type BusinessAppointment,
+} from '../services/mobileAppointmentsApi'
 import { mapUploadErrorToSpanish, validateProductName, validateSkillName } from '../services/mobileContentLogic'
 import { obtenerPlanLimitsLocal, syncPlanLimits } from '../services/planLimitsSync'
 import { commonStyles } from '../styles/common'
@@ -62,7 +69,7 @@ interface LoadedBusiness {
   productPrice: number
 }
 
-type TabKey = 'skills' | 'productos' | 'videos' | 'config'
+type TabKey = 'skills' | 'productos' | 'videos' | 'config' | 'citas'
 
 /** Maps the screen's access role to the plan_limits row key ('none' tiene los mismos límites que "free"). */
 function planKeyFor(role: 'none' | 'subscribed' | 'admin'): 'free' | 'subscribed' | 'admin' {
@@ -74,6 +81,7 @@ const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
   { key: 'productos', label: 'Productos' },
   { key: 'videos', label: 'Videos' },
   { key: 'config', label: 'Configuración' },
+  { key: 'citas', label: 'Citas' },
 ]
 
 function errorFor(errors: BusinessFieldError[], field: BusinessFieldError['field']): string | undefined {
@@ -330,6 +338,12 @@ export function BusinessEditScreen({ businessId, role, ownerId, onSaved }: Busin
           {visitedTabs.has('config') ? (
             <View style={hiddenStyle(activeTab !== 'config')}>
               <ConfigTab businessId={detail.id} ownerId={detail.ownerId} />
+            </View>
+          ) : null}
+
+          {visitedTabs.has('citas') ? (
+            <View style={hiddenStyle(activeTab !== 'citas')}>
+              <CitasTab businessId={detail.id} ownerId={ownerId} />
             </View>
           ) : null}
         </View>
@@ -872,7 +886,213 @@ function ConfigTab({ businessId, ownerId }: ConfigTabProps) {
   )
 }
 
+function parseStartTime(startTime: string): { hour12: number; minute: number; isAM: boolean } {
+  const [hours24, minutes] = startTime.split(':').map(Number)
+  const isAM = hours24 < 12
+  let hour12 = hours24 % 12
+  if (hour12 === 0) hour12 = 12
+  return { hour12, minute: minutes, isAM }
+}
+
+function buildStartTime24(hour12: number, minute: number, isAM: boolean): string {
+  let hours24: number
+  if (isAM) hours24 = hour12 === 12 ? 0 : hour12
+  else hours24 = hour12 === 12 ? 12 : hour12 + 12
+  return `${String(hours24).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+}
+
+function formatDateIso(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function parseAppointmentDate(appointmentDate: string): Date {
+  const [y, m, d] = appointmentDate.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+interface CitasTabProps {
+  businessId: string
+  ownerId: string
+}
+
+function CitasTab({ businessId, ownerId }: CitasTabProps) {
+  const [status, setStatus] = useState<SectionStatus>('loading')
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [appointments, setAppointments] = useState<BusinessAppointment[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  const [newDate, setNewDate] = useState<Date>(new Date())
+  const [showDatePicker, setShowDatePicker] = useState(false)
+  const [hour12, setHour12] = useState(12)
+  const [minute, setMinute] = useState(0)
+  const [isAM, setIsAM] = useState(true)
+  const [pickerMode, setPickerMode] = useState<ClockMode>('hour')
+  const [hourText, setHourText] = useState('12')
+  const [minuteText, setMinuteText] = useState('00')
+
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  async function load() {
+    setStatus('loading')
+    setErrorMessage(null)
+    try {
+      const found = await listBusinessAppointments(businessId, ownerId)
+      setAppointments(found)
+      setStatus(found.length > 0 ? 'loaded' : 'empty')
+    } catch (err) {
+      setStatus('error')
+      setErrorMessage(err instanceof Error ? err.message : 'No se pudieron cargar las citas.')
+    }
+  }
+
+  useEffect(() => {
+    void load()
+  }, [businessId, ownerId])
+
+  const selected = appointments.find((a) => a.id === selectedId) ?? null
+
+  function handleSelect(appointment: BusinessAppointment) {
+    setSelectedId(appointment.id)
+    setSaveError(null)
+    setNewDate(parseAppointmentDate(appointment.appointmentDate))
+    const parsed = parseStartTime(appointment.startTime)
+    setHour12(parsed.hour12)
+    setMinute(parsed.minute)
+    setIsAM(parsed.isAM)
+    setHourText(String(parsed.hour12))
+    setMinuteText(String(parsed.minute).padStart(2, '0'))
+    setPickerMode('hour')
+  }
+
+  function handleHourTextChange(text: string) {
+    setHourText(text)
+    const n = Number(text)
+    if (Number.isInteger(n) && n >= 1 && n <= 12) setHour12(n)
+  }
+
+  function handleMinuteTextChange(text: string) {
+    setMinuteText(text)
+    const n = Number(text)
+    if (Number.isInteger(n) && n >= 0 && n <= 59) setMinute(n)
+  }
+
+  function handleHourHandChange(h: number) {
+    setHour12(h)
+    setHourText(String(h))
+  }
+
+  function handleMinuteHandChange(m: number) {
+    setMinute(m)
+    setMinuteText(String(m).padStart(2, '0'))
+  }
+
+  async function handleGuardarCita() {
+    if (!selected) return
+    setSaveError(null)
+    setSaving(true)
+    try {
+      await rescheduleAppointment(selected.id, ownerId, formatDateIso(newDate), buildStartTime24(hour12, minute, isAM))
+      setSelectedId(null)
+      await load()
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'No se pudo reprogramar la cita.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <View style={styles.tabContentInner}>
+      {status !== 'loaded' ? (
+        <SectionState
+          loading={status === 'loading'}
+          errorMessage={status === 'error' ? errorMessage : null}
+          onRetry={load}
+          emptyMessage={status === 'empty' ? 'Este negocio aún no tiene citas.' : null}
+        />
+      ) : (
+        <FlatList
+          data={appointments}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.list}
+          renderItem={({ item, index }) => (
+            <Pressable onPress={() => handleSelect(item)}>
+              <ListRow
+                index={index}
+                label={`${item.appointmentDate} ${item.startTime.slice(0, 5)} - ${item.customerName} - ${item.description} (${
+                  item.status === 'confirmed' ? 'Confirmada' : 'Pendiente de aceptación'
+                })`}
+              />
+            </Pressable>
+          )}
+        />
+      )}
+
+      {!selected ? (
+        <Text style={styles.limitHint}>Elegí una cita para reprogramarla.</Text>
+      ) : (
+        <View style={styles.tabContentInner}>
+          <Text style={styles.configSectionTitle}>Fecha de la cita</Text>
+          <Button title={formatDateIso(newDate)} variant="secondary" onPress={() => setShowDatePicker(true)} />
+          {showDatePicker ? (
+            <DateTimePicker
+              value={newDate}
+              mode="date"
+              minimumDate={new Date()}
+              onChange={(_event, pickedDate) => {
+                setShowDatePicker(false)
+                if (pickedDate) setNewDate(pickedDate)
+              }}
+            />
+          ) : null}
+
+          <Text style={styles.configSectionTitle}>Hora</Text>
+          <AnalogTimePicker
+            hour12={hour12}
+            minute={minute}
+            mode={pickerMode}
+            onHourChange={handleHourHandChange}
+            onMinuteChange={handleMinuteHandChange}
+          />
+          <View style={styles.configDayTimes}>
+            <TextField
+              label="Hora"
+              value={hourText}
+              onChangeText={handleHourTextChange}
+              onFocus={() => setPickerMode('hour')}
+              keyboardType="numeric"
+            />
+            <TextField
+              label="Minutos"
+              value={minuteText}
+              onChangeText={handleMinuteTextChange}
+              onFocus={() => setPickerMode('minute')}
+              keyboardType="numeric"
+            />
+            <Chip label="AM" selected={isAM} onPress={() => setIsAM(true)} />
+            <Chip label="PM" selected={!isAM} onPress={() => setIsAM(false)} />
+          </View>
+
+          <Text style={styles.configSectionTitle}>Descripción de la solicitud</Text>
+          <Text style={styles.descriptionText}>{selected.description}</Text>
+
+          {saveError ? <Banner variant="error" message={saveError} /> : null}
+          <Button title="Guardar" onPress={() => void handleGuardarCita()} loading={saving} />
+        </View>
+      )}
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
+  descriptionText: {
+    fontSize: typography.size.sm,
+    color: colors.gray[800],
+  },
   limitHint: {
     color: colors.gray[600],
     fontSize: typography.size.sm,
