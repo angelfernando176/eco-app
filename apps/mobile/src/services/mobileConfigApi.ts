@@ -63,3 +63,38 @@ export async function saveBusinessHours(businessId: string, ownerId: string, hou
   })
   if (error) throw new Error(error.message)
 }
+
+export interface AppointmentDurationOption {
+  minutes: number
+  label: string
+}
+
+export async function listAppointmentDurationOptions(): Promise<AppointmentDurationOption[]> {
+  if (!supabase) throw new Error(NOT_CONFIGURED_MESSAGE)
+
+  const { data, error } = await supabase
+    .from('appointment_duration_options')
+    .select('minutes, label')
+    .order('minutes', { ascending: true })
+  if (error) throw new Error(error.message)
+  return data as AppointmentDurationOption[]
+}
+
+export async function getAppointmentDurationMinutes(businessId: string): Promise<number> {
+  if (!supabase) throw new Error(NOT_CONFIGURED_MESSAGE)
+
+  const { data, error } = await supabase.from('businesses').select('appointment_duration_minutes').eq('id', businessId).single()
+  if (error) throw new Error(error.message)
+  return (data as { appointment_duration_minutes: number }).appointment_duration_minutes
+}
+
+export async function setAppointmentDurationMinutes(businessId: string, ownerId: string, minutes: number): Promise<void> {
+  if (!supabase) throw new Error(NOT_CONFIGURED_MESSAGE)
+
+  const { error } = await supabase.rpc('set_appointment_duration_minutes_mobile', {
+    p_business_id: businessId,
+    p_owner_id: ownerId,
+    p_minutes: minutes,
+  })
+  if (error) throw new Error(error.message)
+}

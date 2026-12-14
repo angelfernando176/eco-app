@@ -1,7 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Business } from '@eco/shared'
 import { Alert, Button, Field } from '../../ui'
-import { getOperatorCount, listBusinessHours, saveBusinessHours, setOperatorCount, type BusinessHoursEntry, type DayType } from './configApi'
+import {
+  getAppointmentDurationMinutes,
+  getOperatorCount,
+  listAppointmentDurationOptions,
+  listBusinessHours,
+  saveBusinessHours,
+  setAppointmentDurationMinutes,
+  setOperatorCount,
+  type AppointmentDurationOption,
+  type BusinessHoursEntry,
+  type DayType,
+} from './configApi'
 
 interface ConfigTabProps {
   business: Business
@@ -38,6 +49,12 @@ export default function ConfigTab({ business }: ConfigTabProps) {
   const [operatorError, setOperatorError] = useState<string | null>(null)
   const [operatorSuccess, setOperatorSuccess] = useState<string | null>(null)
 
+  const [durationOptions, setDurationOptions] = useState<AppointmentDurationOption[]>([])
+  const [durationMinutes, setDurationMinutes] = useState<number>(30)
+  const [durationSaving, setDurationSaving] = useState(false)
+  const [durationError, setDurationError] = useState<string | null>(null)
+  const [durationSuccess, setDurationSuccess] = useState<string | null>(null)
+
   const [hours, setHours] = useState<Record<DayType, DayHoursState>>({
     weekday: defaultDayState(),
     saturday: defaultDayState(),
@@ -52,10 +69,17 @@ export default function ConfigTab({ business }: ConfigTabProps) {
     let cancelled = false
     setLoading(true)
     setLoadError(null)
-    Promise.all([getOperatorCount(business.id), listBusinessHours(business.id)])
-      .then(([count, entries]) => {
+    Promise.all([
+      getOperatorCount(business.id),
+      listBusinessHours(business.id),
+      listAppointmentDurationOptions(),
+      getAppointmentDurationMinutes(business.id),
+    ])
+      .then(([count, entries, durations, currentDuration]) => {
         if (cancelled) return
         setOperatorCountInput(String(count > 0 ? count : 1))
+        setDurationOptions(durations)
+        setDurationMinutes(currentDuration)
         const next: Record<DayType, DayHoursState> = {
           weekday: defaultDayState(),
           saturday: defaultDayState(),
@@ -82,6 +106,21 @@ export default function ConfigTab({ business }: ConfigTabProps) {
 
   function updateDay(dayType: DayType, patch: Partial<DayHoursState>) {
     setHours((prev) => ({ ...prev, [dayType]: { ...prev[dayType], ...patch } }))
+  }
+
+  async function handleSaveDuration(event: FormEvent) {
+    event.preventDefault()
+    setDurationError(null)
+    setDurationSuccess(null)
+    setDurationSaving(true)
+    try {
+      await setAppointmentDurationMinutes(business.id, durationMinutes)
+      setDurationSuccess('Duración de la cita actualizada.')
+    } catch (err) {
+      setDurationError(err instanceof Error ? err.message : 'No se pudo guardar la duración de la cita.')
+    } finally {
+      setDurationSaving(false)
+    }
   }
 
   async function handleSaveOperators(event: FormEvent) {
@@ -155,6 +194,30 @@ export default function ConfigTab({ business }: ConfigTabProps) {
 
   return (
     <div className="stack">
+      <section className="form-section">
+        <h3 className="form-section__title">Duración de la cita</h3>
+        <form className="cluster" onSubmit={handleSaveDuration}>
+          <Field
+            as="select"
+            label="Tiempo que dura en atender la cita"
+            value={durationMinutes}
+            onChange={(e) => setDurationMinutes(Number(e.target.value))}
+            disabled={durationSaving}
+          >
+            {durationOptions.map((option) => (
+              <option key={option.minutes} value={option.minutes}>
+                {option.label}
+              </option>
+            ))}
+          </Field>
+          <Button type="submit" loading={durationSaving}>
+            Guardar
+          </Button>
+        </form>
+        {durationError && <Alert tone="error">{durationError}</Alert>}
+        {durationSuccess && <Alert tone="success">{durationSuccess}</Alert>}
+      </section>
+
       <section className="form-section">
         <h3 className="form-section__title">Operarios</h3>
         <form className="cluster" onSubmit={handleSaveOperators}>

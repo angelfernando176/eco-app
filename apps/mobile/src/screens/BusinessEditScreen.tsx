@@ -26,10 +26,14 @@ import {
 } from '../services/mobileCatalogAccess'
 import { buildUpdatePayload, validateBusinessInput, type BusinessEditInput, type BusinessFieldError } from '../services/mobileBusinessLogic'
 import {
+  getAppointmentDurationMinutes,
   getOperatorCount,
+  listAppointmentDurationOptions,
   listBusinessHours,
   saveBusinessHours,
+  setAppointmentDurationMinutes,
   setOperatorCount,
+  type AppointmentDurationOption,
   type BusinessHoursEntry,
   type DayType,
 } from '../services/mobileConfigApi'
@@ -660,6 +664,12 @@ function ConfigTab({ businessId, ownerId }: ConfigTabProps) {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
+  const [durationOptions, setDurationOptions] = useState<AppointmentDurationOption[]>([])
+  const [durationMinutes, setDurationMinutes] = useState(30)
+  const [durationSaving, setDurationSaving] = useState(false)
+  const [durationError, setDurationError] = useState<string | null>(null)
+  const [durationSuccess, setDurationSuccess] = useState<string | null>(null)
+
   const [operatorCountInput, setOperatorCountInput] = useState('1')
   const [operatorSaving, setOperatorSaving] = useState(false)
   const [operatorError, setOperatorError] = useState<string | null>(null)
@@ -679,9 +689,16 @@ function ConfigTab({ businessId, ownerId }: ConfigTabProps) {
     let cancelled = false
     setLoading(true)
     setLoadError(null)
-    Promise.all([getOperatorCount(businessId), listBusinessHours(businessId)])
-      .then(([count, entries]) => {
+    Promise.all([
+      getOperatorCount(businessId),
+      listBusinessHours(businessId),
+      listAppointmentDurationOptions(),
+      getAppointmentDurationMinutes(businessId),
+    ])
+      .then(([count, entries, durations, currentDuration]) => {
         if (cancelled) return
+        setDurationOptions(durations)
+        setDurationMinutes(currentDuration)
         setOperatorCountInput(String(count > 0 ? count : 1))
         const next: Record<DayType, DayHoursState> = {
           weekday: defaultDayState(),
@@ -709,6 +726,20 @@ function ConfigTab({ businessId, ownerId }: ConfigTabProps) {
 
   function updateDay(dayType: DayType, patch: Partial<DayHoursState>) {
     setHours((prev) => ({ ...prev, [dayType]: { ...prev[dayType], ...patch } }))
+  }
+
+  async function handleSaveDuration() {
+    setDurationError(null)
+    setDurationSuccess(null)
+    setDurationSaving(true)
+    try {
+      await setAppointmentDurationMinutes(businessId, ownerId, durationMinutes)
+      setDurationSuccess('Duración de la cita actualizada.')
+    } catch (err) {
+      setDurationError(err instanceof Error ? err.message : 'No se pudo guardar la duración de la cita.')
+    } finally {
+      setDurationSaving(false)
+    }
   }
 
   async function handleSaveOperators() {
@@ -783,6 +814,21 @@ function ConfigTab({ businessId, ownerId }: ConfigTabProps) {
 
   return (
     <View style={styles.tabContentInner}>
+      <Text style={styles.configSectionTitle}>Duración de la cita</Text>
+      <View style={styles.configDayTimes}>
+        {durationOptions.map((option) => (
+          <Chip
+            key={option.minutes}
+            label={option.label}
+            selected={durationMinutes === option.minutes}
+            onPress={() => setDurationMinutes(option.minutes)}
+          />
+        ))}
+      </View>
+      <Button title="Guardar" onPress={() => void handleSaveDuration()} loading={durationSaving} />
+      {durationError ? <Banner variant="error" message={durationError} /> : null}
+      {durationSuccess ? <Banner variant="info" message={durationSuccess} /> : null}
+
       <Text style={styles.configSectionTitle}>Operarios</Text>
       <TextField
         label="Cantidad de operarios"

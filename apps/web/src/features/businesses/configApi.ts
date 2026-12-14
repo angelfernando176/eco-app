@@ -64,3 +64,28 @@ export async function saveBusinessHours(businessId: string, hours: BusinessHours
   const { error } = await client.from('business_hours').upsert(rows, { onConflict: 'business_id,day_type' })
   if (error) throw mapSupabaseError(error)
 }
+
+export interface AppointmentDurationOption {
+  minutes: number
+  label: string
+}
+
+export async function listAppointmentDurationOptions(): Promise<AppointmentDurationOption[]> {
+  const client = requireClient()
+  const { data, error } = await client.from('appointment_duration_options').select('minutes, label').order('minutes', { ascending: true })
+  if (error) throw mapSupabaseError(error)
+  return data as AppointmentDurationOption[]
+}
+
+export async function getAppointmentDurationMinutes(businessId: string): Promise<number> {
+  const client = requireClient()
+  const { data, error } = await client.from('businesses').select('appointment_duration_minutes').eq('id', businessId).single()
+  if (error) throw mapSupabaseError(error)
+  return (data as { appointment_duration_minutes: number }).appointment_duration_minutes
+}
+
+export async function setAppointmentDurationMinutes(businessId: string, minutes: number): Promise<void> {
+  const client = requireClient()
+  const { error } = await client.from('businesses').update({ appointment_duration_minutes: minutes }).eq('id', businessId)
+  if (error) throw mapSupabaseError(error)
+}
