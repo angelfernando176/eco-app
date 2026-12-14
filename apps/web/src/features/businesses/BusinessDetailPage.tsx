@@ -9,6 +9,7 @@ import type { PlanLimits } from '../plan/limits'
 import { getPlanLimits } from '../plan/rules'
 import { getBusiness } from './api'
 import BusinessForm from './BusinessForm'
+import ConfigTab from './ConfigTab'
 
 const CREATE_FIRST_HINT = 'Guardá el negocio para habilitar esta pestaña.'
 
@@ -92,6 +93,12 @@ export default function BusinessDetailPage({
       disabled: isCreate,
       disabledHint: isCreate ? CREATE_FIRST_HINT : undefined,
     },
+    {
+      id: 'config',
+      label: 'Configuración',
+      disabled: isCreate,
+      disabledHint: isCreate ? CREATE_FIRST_HINT : undefined,
+    },
   ]
 
   return (
@@ -142,6 +149,7 @@ export default function BusinessDetailPage({
           {activeTab === 'ratings' && business && (
             <RatingsTab business={business} plan={plan} isAdmin={isAdmin} hasActiveSubscription={hasActiveSubscription} />
           )}
+          {activeTab === 'config' && business && <ConfigTab business={business} />}
         </Tabs>
       )}
     </div>

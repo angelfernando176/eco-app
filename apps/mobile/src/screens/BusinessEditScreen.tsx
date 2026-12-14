@@ -4,6 +4,7 @@ import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { ListRow } from '../components/ListRow'
 import { SectionState } from '../components/SectionState'
+import { Chip } from '../components/Chip'
 import { SubscriptionPopup } from '../components/SubscriptionPopup'
 import { SubscriptionReviewPopup } from '../components/SubscriptionReviewPopup'
 import { TabBar } from '../components/TabBar'
@@ -24,6 +25,14 @@ import {
   type CatalogVideo,
 } from '../services/mobileCatalogAccess'
 import { buildUpdatePayload, validateBusinessInput, type BusinessEditInput, type BusinessFieldError } from '../services/mobileBusinessLogic'
+import {
+  getOperatorCount,
+  listBusinessHours,
+  saveBusinessHours,
+  setOperatorCount,
+  type BusinessHoursEntry,
+  type DayType,
+} from '../services/mobileConfigApi'
 import { mapUploadErrorToSpanish, validateProductName, validateSkillName } from '../services/mobileContentLogic'
 import { obtenerPlanLimitsLocal, syncPlanLimits } from '../services/planLimitsSync'
 import { commonStyles } from '../styles/common'
@@ -49,7 +58,7 @@ interface LoadedBusiness {
   productPrice: number
 }
 
-type TabKey = 'skills' | 'productos' | 'videos'
+type TabKey = 'skills' | 'productos' | 'videos' | 'config'
 
 /** Maps the screen's access role to the plan_limits row key ('none' tiene los mismos límites que "free"). */
 function planKeyFor(role: 'none' | 'subscribed' | 'admin'): 'free' | 'subscribed' | 'admin' {
@@ -60,6 +69,7 @@ const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
   { key: 'skills', label: 'Skills' },
   { key: 'productos', label: 'Productos' },
   { key: 'videos', label: 'Videos' },
+  { key: 'config', label: 'Configuración' },
 ]
 
 function errorFor(errors: BusinessFieldError[], field: BusinessFieldError['field']): string | undefined {
@@ -310,6 +320,12 @@ export function BusinessEditScreen({ businessId, role, ownerId, onSaved }: Busin
           {visitedTabs.has('videos') ? (
             <View style={hiddenStyle(activeTab !== 'videos')}>
               <VideosTab businessId={detail.id} />
+            </View>
+          ) : null}
+
+          {visitedTabs.has('config') ? (
+            <View style={hiddenStyle(activeTab !== 'config')}>
+              <ConfigTab businessId={detail.id} ownerId={detail.ownerId} />
             </View>
           ) : null}
         </View>
@@ -612,11 +628,229 @@ function VideosTab({ businessId }: VideosTabProps) {
   )
 }
 
+const DAY_TYPES: DayType[] = ['weekday', 'saturday', 'sunday', 'holiday']
+const DAY_LABELS: Record<DayType, string> = {
+  weekday: 'Lunes a viernes',
+  saturday: 'Sábados',
+  sunday: 'Domingos',
+  holiday: 'Feriados',
+}
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
+
+interface DayHoursState {
+  closed: boolean
+  startTime: string
+  endTime: string
+}
+
+function defaultDayState(): DayHoursState {
+  return { closed: true, startTime: '', endTime: '' }
+}
+
+function toHtmlTime(value: string | null): string {
+  return value ? value.slice(0, 5) : ''
+}
+
+interface ConfigTabProps {
+  businessId: string
+  ownerId: string
+}
+
+function ConfigTab({ businessId, ownerId }: ConfigTabProps) {
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  const [operatorCountInput, setOperatorCountInput] = useState('1')
+  const [operatorSaving, setOperatorSaving] = useState(false)
+  const [operatorError, setOperatorError] = useState<string | null>(null)
+  const [operatorSuccess, setOperatorSuccess] = useState<string | null>(null)
+
+  const [hours, setHours] = useState<Record<DayType, DayHoursState>>({
+    weekday: defaultDayState(),
+    saturday: defaultDayState(),
+    sunday: defaultDayState(),
+    holiday: defaultDayState(),
+  })
+  const [hoursSaving, setHoursSaving] = useState(false)
+  const [hoursError, setHoursError] = useState<string | null>(null)
+  const [hoursSuccess, setHoursSuccess] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setLoadError(null)
+    Promise.all([getOperatorCount(businessId), listBusinessHours(businessId)])
+      .then(([count, entries]) => {
+        if (cancelled) return
+        setOperatorCountInput(String(count > 0 ? count : 1))
+        const next: Record<DayType, DayHoursState> = {
+          weekday: defaultDayState(),
+          saturday: defaultDayState(),
+          sunday: defaultDayState(),
+          holiday: defaultDayState(),
+        }
+        for (const entry of entries) {
+          next[entry.dayType] = {
+            closed: entry.startTime === null,
+            startTime: toHtmlTime(entry.startTime),
+            endTime: toHtmlTime(entry.endTime),
+          }
+        }
+        setHours(next)
+      })
+      .catch((err) => setLoadError(err instanceof Error ? err.message : 'No se pudo cargar la configuración.'))
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [businessId])
+
+  function updateDay(dayType: DayType, patch: Partial<DayHoursState>) {
+    setHours((prev) => ({ ...prev, [dayType]: { ...prev[dayType], ...patch } }))
+  }
+
+  async function handleSaveOperators() {
+    setOperatorError(null)
+    setOperatorSuccess(null)
+
+    const count = Number(operatorCountInput)
+    if (!Number.isInteger(count) || count < 1 || count > 50) {
+      setOperatorError('Ingresá un número entero entre 1 y 50.')
+      return
+    }
+
+    setOperatorSaving(true)
+    try {
+      await setOperatorCount(businessId, ownerId, count)
+      setOperatorSuccess('Cantidad de operarios actualizada.')
+    } catch (err) {
+      setOperatorError(err instanceof Error ? err.message : 'No se pudo guardar la cantidad de operarios.')
+    } finally {
+      setOperatorSaving(false)
+    }
+  }
+
+  async function handleSaveHours() {
+    setHoursError(null)
+    setHoursSuccess(null)
+
+    const payload: BusinessHoursEntry[] = []
+    for (const dayType of DAY_TYPES) {
+      const day = hours[dayType]
+      if (day.closed) {
+        payload.push({ dayType, startTime: null, endTime: null })
+        continue
+      }
+      if (!TIME_PATTERN.test(day.startTime) || !TIME_PATTERN.test(day.endTime)) {
+        setHoursError(`Ingresá la hora de ${DAY_LABELS[dayType]} en formato HH:MM, o marcalo como cerrado.`)
+        return
+      }
+      if (day.startTime >= day.endTime) {
+        setHoursError(`En ${DAY_LABELS[dayType]}, la hora de inicio debe ser anterior a la de fin.`)
+        return
+      }
+      payload.push({ dayType, startTime: day.startTime, endTime: day.endTime })
+    }
+
+    setHoursSaving(true)
+    try {
+      await saveBusinessHours(businessId, ownerId, payload)
+      setHoursSuccess('Horario de atención actualizado.')
+    } catch (err) {
+      setHoursError(err instanceof Error ? err.message : 'No se pudo guardar el horario.')
+    } finally {
+      setHoursSaving(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator color={colors.brand[600]} />
+      </View>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <View style={styles.tabContentInner}>
+        <Banner variant="error" message={loadError} />
+      </View>
+    )
+  }
+
+  return (
+    <View style={styles.tabContentInner}>
+      <Text style={styles.configSectionTitle}>Operarios</Text>
+      <TextField
+        label="Cantidad de operarios"
+        value={operatorCountInput}
+        onChangeText={setOperatorCountInput}
+        keyboardType="numeric"
+      />
+      <Button title="Guardar" onPress={() => void handleSaveOperators()} loading={operatorSaving} />
+      {operatorError ? <Banner variant="error" message={operatorError} /> : null}
+      {operatorSuccess ? <Banner variant="info" message={operatorSuccess} /> : null}
+
+      <Text style={styles.configSectionTitle}>Horario de atención</Text>
+      {DAY_TYPES.map((dayType) => (
+        <View key={dayType} style={styles.configDayRow}>
+          <Text style={styles.configDayLabel}>{DAY_LABELS[dayType]}</Text>
+          <Chip
+            label={hours[dayType].closed ? 'Cerrado' : 'Abierto'}
+            selected={hours[dayType].closed}
+            onPress={() => updateDay(dayType, { closed: !hours[dayType].closed })}
+          />
+          {!hours[dayType].closed ? (
+            <View style={styles.configDayTimes}>
+              <TextField
+                value={hours[dayType].startTime}
+                onChangeText={(text) => updateDay(dayType, { startTime: text })}
+                placeholder="Desde (HH:MM)"
+              />
+              <TextField
+                value={hours[dayType].endTime}
+                onChangeText={(text) => updateDay(dayType, { endTime: text })}
+                placeholder="Hasta (HH:MM)"
+              />
+            </View>
+          ) : null}
+        </View>
+      ))}
+      <Button title="Guardar horarios" onPress={() => void handleSaveHours()} loading={hoursSaving} />
+      {hoursError ? <Banner variant="error" message={hoursError} /> : null}
+      {hoursSuccess ? <Banner variant="info" message={hoursSuccess} /> : null}
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
   limitHint: {
     color: colors.gray[600],
     fontSize: typography.size.sm,
     marginBottom: spacing[2],
+  },
+  configSectionTitle: {
+    fontSize: typography.size.base,
+    fontWeight: typography.weight.semibold as '600',
+    color: colors.gray[900],
+    marginTop: spacing[3],
+    marginBottom: spacing[2],
+  },
+  configDayRow: {
+    marginBottom: spacing[3],
+    gap: spacing[2],
+  },
+  configDayLabel: {
+    fontSize: typography.size.sm,
+    fontWeight: typography.weight.medium as '500',
+    color: colors.gray[700],
+  },
+  configDayTimes: {
+    flexDirection: 'row',
+    gap: spacing[2],
   },
   centered: {
     flex: 1,
