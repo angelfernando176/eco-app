@@ -63,6 +63,17 @@ para la Fase 1 y odd/tasks/mobile-catalog-limits-and-plan-config.md para la Fase
 - [x] T4 — Verificación: typecheck de todo el repo limpio; `supabase db reset`
   + `supabase test db`: suite completa en verde (Result: PASS).
 
+- [x] T5 — Seguimiento pedido por el usuario: quitar la limitación "sin PDF"
+  de T3. Agregadas las dependencias `expo-document-picker` y
+  `expo-file-system` (resueltas con `expo install` a las versiones
+  compatibles con el SDK de Expo del proyecto); el botón "Subir comprobante
+  de pago" ahora ofrece elegir Foto o PDF (`Alert.alert` con dos opciones),
+  leyendo el PDF como base64 con `expo-file-system`. El backend ya aceptaba
+  `application/pdf` desde T1/T2, no requirió cambios. Typecheck de todo el
+  repo limpio. Nota: esto agrega un módulo nativo nuevo, así que el APK ya
+  generado (de la Fase 1) no lo incluye — hace falta un rebuild para
+  probarlo en dispositivo.
+
 ## Log
 
 - L1 (verbatim, pedido del usuario): "App móvil. Propietario de negocio.

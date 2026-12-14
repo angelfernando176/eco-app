@@ -1,6 +1,8 @@
+import * as DocumentPicker from 'expo-document-picker'
+import * as FileSystem from 'expo-file-system'
 import * as ImagePicker from 'expo-image-picker'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, Text, View } from 'react-native'
 import {
   effectiveSubscriptionPrice,
   listSubscriptionPrices,
@@ -29,11 +31,18 @@ const BENEFITS_TEXT =
 const MAX_FILE_SIZE = 153600
 const SUCCESS_AUTOCLOSE_MS = 1500
 
+interface PickedReceipt {
+  uri: string
+  base64: string
+  mimeType: string
+  fileSize?: number
+}
+
 function periodLabel(months: SubscriptionDurationMonths): string {
   return months === 1 ? '1 mes' : months === 6 ? '6 meses' : '12 meses'
 }
 
-function mimeTypeFromAsset(asset: ImagePicker.ImagePickerAsset): string {
+function imageMimeTypeFromAsset(asset: ImagePicker.ImagePickerAsset): string {
   if (asset.mimeType) return asset.mimeType
   const extension = asset.uri.split('.').pop()?.toLowerCase()
   if (extension === 'png') return 'image/png'
@@ -47,7 +56,7 @@ export function SubscriptionPopup({ open, ownerId, onClose, onRequested }: Subsc
   const [loadError, setLoadError] = useState<string | null>(null)
 
   const [months, setMonths] = useState<SubscriptionDurationMonths | null>(null)
-  const [asset, setAsset] = useState<ImagePicker.ImagePickerAsset | null>(null)
+  const [receipt, setReceipt] = useState<PickedReceipt | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
@@ -71,7 +80,7 @@ export function SubscriptionPopup({ open, ownerId, onClose, onRequested }: Subsc
 
   function reset() {
     setMonths(null)
-    setAsset(null)
+    setReceipt(null)
     setError(null)
     setSuccess(null)
   }
@@ -82,18 +91,57 @@ export function SubscriptionPopup({ open, ownerId, onClose, onRequested }: Subsc
     onClose()
   }
 
+  function applyPickedReceipt(picked: PickedReceipt | null) {
+    if (!picked) return
+    if (picked.fileSize !== undefined && picked.fileSize > MAX_FILE_SIZE) {
+      setError('El comprobante supera el tamaño máximo permitido (150 KB).')
+      return
+    }
+    setError(null)
+    setReceipt(picked)
+  }
+
   async function handlePickImage() {
     const result = await ImagePicker.launchImageLibraryAsync({ base64: true, quality: 0.8 })
     if (result.canceled || result.assets.length === 0) return
 
     const picked = result.assets[0]
-    if (picked.fileSize !== undefined && picked.fileSize > MAX_FILE_SIZE) {
-      setError('El comprobante supera el tamaño máximo permitido (150 KB).')
+    if (!picked.base64) {
+      setError('No se pudo leer la imagen seleccionada.')
       return
     }
+    applyPickedReceipt({
+      uri: picked.uri,
+      base64: picked.base64,
+      mimeType: imageMimeTypeFromAsset(picked),
+      fileSize: picked.fileSize,
+    })
+  }
 
-    setError(null)
-    setAsset(picked)
+  async function handlePickPdf() {
+    const result = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true })
+    if (result.canceled || result.assets.length === 0) return
+
+    const picked = result.assets[0]
+    try {
+      const base64 = await FileSystem.readAsStringAsync(picked.uri, { encoding: FileSystem.EncodingType.Base64 })
+      applyPickedReceipt({
+        uri: picked.uri,
+        base64,
+        mimeType: picked.mimeType ?? 'application/pdf',
+        fileSize: picked.size,
+      })
+    } catch {
+      setError('No se pudo leer el archivo PDF seleccionado.')
+    }
+  }
+
+  function handlePickReceipt() {
+    Alert.alert('Comprobante de pago', 'Elegí el tipo de archivo', [
+      { text: 'Foto', onPress: () => void handlePickImage() },
+      { text: 'PDF', onPress: () => void handlePickPdf() },
+      { text: 'Cancelar', style: 'cancel' },
+    ])
   }
 
   async function handleSubmit() {
@@ -104,16 +152,16 @@ export function SubscriptionPopup({ open, ownerId, onClose, onRequested }: Subsc
       setError('Seleccioná la duración de la suscripción.')
       return
     }
-    if (!asset || !asset.base64) {
+    if (!receipt) {
       setError('Subí el comprobante de pago.')
       return
     }
 
     setSubmitting(true)
     try {
-      await requestSubscription(ownerId, months, asset.uri, mimeTypeFromAsset(asset), asset.base64)
+      await requestSubscription(ownerId, months, receipt.uri, receipt.mimeType, receipt.base64)
       setMonths(null)
-      setAsset(null)
+      setReceipt(null)
       setSuccess('Tu solicitud de suscripción fue enviada correctamente.')
       onRequested?.()
       autoCloseTimer.current = setTimeout(() => {
@@ -163,9 +211,9 @@ export function SubscriptionPopup({ open, ownerId, onClose, onRequested }: Subsc
             </View>
 
             <Button
-              title={asset ? 'Comprobante seleccionado' : 'Subir comprobante de pago'}
+              title={receipt ? 'Comprobante seleccionado' : 'Subir comprobante de pago'}
               variant="secondary"
-              onPress={() => void handlePickImage()}
+              onPress={handlePickReceipt}
               disabled={submitting}
             />
 
