@@ -4,19 +4,19 @@ import { Alert, Button, ConfirmDialog, FileInput } from '../../ui'
 import { setBusinessLogo, removeBusinessLogo } from '../catalog/api'
 import { validateMediaFile } from '../storage/mediaStorage'
 import type { PlanLimits } from '../plan/limits'
-import SubscriptionPopup from '../subscriptions/SubscriptionPopup'
+import SubscriptionCallToAction from '../subscriptions/SubscriptionCallToAction'
 
 interface LogoUploaderProps {
   business: Business
   plan: PlanLimits
+  hasActiveSubscription: boolean
   onChanged: (business: Business) => void
 }
 
-export default function LogoUploader({ business, plan, onChanged }: LogoUploaderProps) {
+export default function LogoUploader({ business, plan, hasActiveSubscription, onChanged }: LogoUploaderProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false)
-  const [subscriptionPopupOpen, setSubscriptionPopupOpen] = useState(false)
 
   if (!plan.canUploadLogo) {
     return (
@@ -24,11 +24,8 @@ export default function LogoUploader({ business, plan, onChanged }: LogoUploader
         <h3 className="form-section__title">Logo</h3>
         <span className="field__hint">
           Tu plan no permite cargar un logo. Activá una suscripción para habilitarlo.{' '}
-          <Button type="button" variant="link" onClick={() => setSubscriptionPopupOpen(true)}>
-            Activar suscripción
-          </Button>
+          <SubscriptionCallToAction hasActiveSubscription={hasActiveSubscription} />
         </span>
-        <SubscriptionPopup open={subscriptionPopupOpen} onClose={() => setSubscriptionPopupOpen(false)} />
       </section>
     )
   }

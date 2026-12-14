@@ -6,7 +6,7 @@
 -- proyecto y no se lee ni se modifica.
 
 begin;
-select plan(27);
+select plan(29);
 
 set search_path to ECO, extensions;
 
@@ -52,30 +52,25 @@ select throws_ok($$
   select id, 'skill-gratis-2' from businesses where representative_email = 'free-owner@test.eco'
 $$, 'P0001', NULL, 'skills: máx 1 sin suscripción activa');
 
--- 4. product_images: tope flat de 7, sin importar el plan
-do $$
-declare p uuid;
-begin
-  select id into p from products where name = 'Producto Gratis';
-  for i in 1..7 loop
-    insert into product_images (product_id, url, position) values (p, 'http://img/f' || i, i);
-  end loop;
-end $$;
+-- 4. product_images: sin suscripción el límite es 0 (plan_limits.images_per_product = 0 para
+--    'free', 0020_plan_limits.sql); antes de esa migración el trigger tenía un tope flat de 7 sin
+--    distinguir plan, por eso la primera imagen fallaba recién en la 8va — ahora falla en la 1ra.
+--    El caso "hasta 7 con suscripción" se prueba más abajo, con el dueño con suscripción (#8bis).
 select throws_ok($$
   insert into product_images (product_id, url, position)
-  select id, 'http://img/f8', 8 from products where name = 'Producto Gratis'
-$$, 'P0001', NULL, 'product_images: máx 7 por producto (plan gratuito)');
+  select id, 'http://img/f1', 1 from products where name = 'Producto Gratis'
+$$, 'P0001', NULL, 'product_images: máx 0 por producto sin suscripción');
 
--- 5. videos: sin suscripción, el dueño no puede escribir (RLS can_manage_catalog)
-set local role authenticated;
-set local "request.jwt.claims" to '{"sub":"00000000-0000-0000-0000-00000000f001"}';
+-- 5. videos: sin suscripción el límite es 0 (plan_limits.videos_per_business = 0 para 'free'); el
+--    trigger de límite (BEFORE INSERT) corre antes que RLS, así que ahora el error es el del
+--    trigger (antes de 0020_plan_limits.sql era 42501 de RLS, porque el trigger tenía un tope
+--    flat de 2 que el dueño sin suscripción todavía no alcanzaba).
 select throws_ok($$
   insert into videos (business_id, product_id, url)
   select b.id, p.id, 'http://vid/free'
   from businesses b, products p
   where b.representative_email = 'free-owner@test.eco' and p.name = 'Producto Gratis'
-$$, '42501', NULL, 'videos: dueño sin suscripción no puede escribir (RLS)');
-reset role;
+$$, 'P0001', NULL, 'videos: máx 0 por negocio sin suscripción');
 
 -- ---------------------------------------------------------------------------
 -- Dueño con suscripción activa: plan pagado (hasta 7 negocios / 7 productos /
@@ -139,6 +134,26 @@ select throws_ok($$
   insert into products (business_id, name)
   select id, 'Producto Sub 8' from businesses where representative_email = 'sub-owner@test.eco'
 $$, 'P0001', NULL, 'products: máx 7 por negocio con suscripción activa');
+
+-- 9bis. product_images: hasta 7 por producto con suscripción activa (el caso que antes de
+--       0020_plan_limits.sql probábamos con el dueño sin suscripción, ver #4 arriba).
+do $$
+declare p uuid;
+begin
+  select id into p from products where name = 'Producto Sub 1';
+  for i in 1..7 loop
+    insert into product_images (product_id, url, position) values (p, 'http://img/s' || i, i);
+  end loop;
+end $$;
+select is(
+  (select count(*)::int from product_images pi join products p on p.id = pi.product_id where p.name = 'Producto Sub 1'),
+  7,
+  'product_images: el producto con suscripción llega a 7 imágenes'
+);
+select throws_ok($$
+  insert into product_images (product_id, url, position)
+  select id, 'http://img/s8', 8 from products where name = 'Producto Sub 1'
+$$, 'P0001', NULL, 'product_images: máx 7 por producto con suscripción activa');
 
 -- 10. videos: hasta 2 por negocio
 insert into videos (business_id, product_id, url)

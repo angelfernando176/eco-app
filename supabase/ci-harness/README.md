@@ -4,6 +4,14 @@ Reusable, throwaway harness to run the `supabase/tests/*.sql` pgTAP suite
 against a real PostgreSQL instance, without needing the Supabase CLI or a
 cloud project. Never connects to the real Supabase cloud project.
 
+Lives outside `supabase/tests/` on purpose: `supabase test db` (the Supabase
+CLI's own pgTAP runner, used against `supabase start`'s local stack) picks up
+every `.sql` file under `supabase/tests/` recursively, including
+subdirectories. `stubs.sql` recreates schema `auth`, which the real Supabase
+stack already owns (via gotrue) — running it there fails with "permission
+denied for schema auth". Keeping this harness as a sibling of `tests/`
+keeps the two runners from colliding.
+
 ## What it does
 
 1. Starts a disposable `postgres:16` container (`eco-test-pg`) on a free,
@@ -30,8 +38,8 @@ cloud project. Never connects to the real Supabase cloud project.
    - schema `storage` with `storage.buckets`, `storage.objects` (RLS
      enabled) and `storage.foldername()`, used by `0004`'s media policies.
 4. Applies migrations `0001_init.sql` .. `0005_mobile.sql` in order.
-5. Runs every `*_test.sql` file under `supabase/tests/` (not the
-   `harness/` subfolder) and reports pass/fail counts per file.
+5. Runs every `*_test.sql` file under `supabase/tests/` and reports
+   pass/fail counts per file.
 
 No secrets are used or stored; the container's password is a throwaway
 local-only value (`postgres`) scoped to the ephemeral container.
@@ -39,7 +47,7 @@ local-only value (`postgres`) scoped to the ephemeral container.
 ## Usage
 
 ```bash
-bash supabase/tests/harness/run.sh
+bash supabase/ci-harness/run.sh
 ```
 
 Requires Docker Desktop running. The script polls (rather than blocking

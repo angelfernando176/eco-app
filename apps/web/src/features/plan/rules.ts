@@ -1,14 +1,19 @@
-import { PLAN_LIMITS, type PlanLimits } from './limits'
+import { DEFAULT_PLAN_LIMITS, type PlanLimits } from './limits'
 
 export interface GetPlanLimitsParams {
   isAdmin: boolean
   hasActiveSubscription: boolean
 }
 
-/** Resolves the effective plan limits for a user (admin > suscripción activa > sin suscripción). */
-export function getPlanLimits({ isAdmin, hasActiveSubscription }: GetPlanLimitsParams): PlanLimits {
-  if (isAdmin) return PLAN_LIMITS.admin
-  return hasActiveSubscription ? PLAN_LIMITS.subscribed : PLAN_LIMITS.free
+/** Resolves the effective plan limits for a user (admin > suscripción activa > sin suscripción), reading
+ * from the `plan_limits` table fetched by useProfile/AppShell. Falls back to the hardcoded defaults if the
+ * plan key isn't present there yet (e.g. a brand-new plan not seeded, or the fetch failed). */
+export function getPlanLimits(
+  { isAdmin, hasActiveSubscription }: GetPlanLimitsParams,
+  limitsByPlan: Record<string, PlanLimits> = DEFAULT_PLAN_LIMITS,
+): PlanLimits {
+  const planKey: 'admin' | 'subscribed' | 'free' = isAdmin ? 'admin' : hasActiveSubscription ? 'subscribed' : 'free'
+  return limitsByPlan[planKey] ?? DEFAULT_PLAN_LIMITS[planKey]
 }
 
 /** `null` limit means unlimited. */

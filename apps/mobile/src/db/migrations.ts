@@ -95,6 +95,24 @@ export const MIGRATIONS: Migration[] = [
     version: 8,
     statements: [`ALTER TABLE ingreso ADD COLUMN gender INTEGER;`],
   },
+  {
+    version: 9,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS plan_limits (
+        plan TEXT PRIMARY KEY,
+        businesses INTEGER,
+        products INTEGER,
+        images_per_product INTEGER,
+        videos_per_business INTEGER,
+        skills INTEGER,
+        can_upload_logo INTEGER NOT NULL DEFAULT 0,
+        can_manage_images INTEGER NOT NULL DEFAULT 0,
+        can_manage_videos INTEGER NOT NULL DEFAULT 0,
+        can_mark_primary_secondary INTEGER NOT NULL DEFAULT 0,
+        synced_at TEXT
+      );`,
+    ],
+  },
 ]
 
 export function pendingMigrations(currentVersion: number): Migration[] {

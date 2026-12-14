@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { TabBar } from '../components/TabBar'
+import { obtenerIngreso } from '../db/ingreso'
+import { CitasTab } from './business/CitasTab'
 import { ContactTab } from './business/ContactTab'
 import { MapTab } from './business/MapTab'
 import { MenuTab } from './business/MenuTab'
@@ -16,10 +18,11 @@ export interface BusinessDetailScreenProps {
   onBack: () => void
 }
 
-type TabKey = 'mapa' | 'videos' | 'ranking' | 'menu' | 'contacto' | 'calificar'
+type TabKey = 'mapa' | 'citas' | 'videos' | 'ranking' | 'menu' | 'contacto' | 'calificar'
 
 const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
   { key: 'mapa', label: 'Mapa' },
+  { key: 'citas', label: 'Citas' },
   { key: 'videos', label: 'Videos' },
   { key: 'ranking', label: 'Ranking' },
   { key: 'menu', label: 'Producto' },
@@ -31,6 +34,7 @@ export function BusinessDetailScreen({ business, onBack }: BusinessDetailScreenP
   const [activeTab, setActiveTab] = useState<TabKey>('mapa')
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<TabKey>>(new Set(['mapa']))
   const [ratingRefreshToken, setRatingRefreshToken] = useState(0)
+  const mobileUserId = obtenerIngreso()?.remoteUserId ?? null
 
   function handleSelectTab(tab: TabKey) {
     setActiveTab(tab)
@@ -55,6 +59,12 @@ export function BusinessDetailScreen({ business, onBack }: BusinessDetailScreenP
         {visitedTabs.has('mapa') ? (
           <View style={hiddenStyle(activeTab !== 'mapa')}>
             <MapTab business={business} />
+          </View>
+        ) : null}
+
+        {visitedTabs.has('citas') ? (
+          <View style={hiddenStyle(activeTab !== 'citas')}>
+            <CitasTab businessId={business.id} businessName={business.tradeName} mobileUserId={mobileUserId} />
           </View>
         ) : null}
 

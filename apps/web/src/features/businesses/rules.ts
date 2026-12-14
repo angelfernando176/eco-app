@@ -1,3 +1,4 @@
+import type { PlanLimits } from '../plan/limits'
 import { getPlanLimits, isUnderLimit } from '../plan/rules'
 import { BUSINESS_FIELD_LIMITS } from './limits'
 import type { BusinessInput } from './types'
@@ -6,11 +7,12 @@ export interface CanCreateBusinessParams {
   isAdmin: boolean
   hasActiveSubscription: boolean
   ownedCount: number
+  planLimitsByPlan?: Record<string, PlanLimits>
 }
 
-/** Admin: unlimited. Web user: 1 business without a subscription, 7 with an active one. */
-export function canCreateBusiness({ isAdmin, hasActiveSubscription, ownedCount }: CanCreateBusinessParams): boolean {
-  const { businesses } = getPlanLimits({ isAdmin, hasActiveSubscription })
+/** Admin: unlimited. Web user: 1 business without a subscription, 7 with an active one (per plan_limits). */
+export function canCreateBusiness({ isAdmin, hasActiveSubscription, ownedCount, planLimitsByPlan }: CanCreateBusinessParams): boolean {
+  const { businesses } = getPlanLimits({ isAdmin, hasActiveSubscription }, planLimitsByPlan)
   return isUnderLimit(ownedCount, businesses)
 }
 

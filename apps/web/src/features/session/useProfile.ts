@@ -2,11 +2,14 @@ import type { Session } from '@supabase/supabase-js'
 import { useCallback, useEffect, useState } from 'react'
 import type { User } from '@eco/shared'
 import { supabase } from '../../lib/supabase'
+import { fetchPlanLimitsByPlan } from '../plan/api'
+import { DEFAULT_PLAN_LIMITS, type PlanLimits } from '../plan/limits'
 
 export interface UseProfileResult {
   profile: User | null
   isAdmin: boolean
   hasActiveSubscription: boolean
+  planLimitsByPlan: Record<string, PlanLimits>
   loading: boolean
   error: string | null
   reload: () => void
@@ -45,6 +48,7 @@ function mapUserRow(row: UserRow): User {
 export function useProfile(session: Session | null): UseProfileResult {
   const [profile, setProfile] = useState<User | null>(null)
   const [hasActiveSubscription, setHasActiveSubscription] = useState(false)
+  const [planLimitsByPlan, setPlanLimitsByPlan] = useState<Record<string, PlanLimits>>(DEFAULT_PLAN_LIMITS)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
@@ -67,13 +71,17 @@ export function useProfile(session: Session | null): UseProfileResult {
 
     async function load() {
       try {
-        const { data: userRow, error: userError } = await client
-          .from('users')
-          .select('id, first_name, last_name, age_range, gender, email, type, status, created_at')
-          .eq('auth_user_id', session!.user.id)
-          .maybeSingle()
+        const [{ data: userRow, error: userError }, limitsByPlan] = await Promise.all([
+          client
+            .from('users')
+            .select('id, first_name, last_name, age_range, gender, email, type, status, created_at')
+            .eq('auth_user_id', session!.user.id)
+            .maybeSingle(),
+          fetchPlanLimitsByPlan().catch(() => DEFAULT_PLAN_LIMITS),
+        ])
         if (userError) throw userError
         if (cancelled) return
+        setPlanLimitsByPlan(limitsByPlan)
 
         const mapped = userRow ? mapUserRow(userRow as UserRow) : null
         setProfile(mapped)
@@ -83,15 +91,10 @@ export function useProfile(session: Session | null): UseProfileResult {
           return
         }
 
-        const { data: subRow, error: subError } = await client
-          .from('subscriptions')
-          .select('id')
-          .eq('user_id', mapped.id)
-          .eq('status', 'active')
-          .maybeSingle()
+        const { data, error: subError } = await client.rpc('has_active_subscription')
         if (subError) throw subError
         if (cancelled) return
-        setHasActiveSubscription(Boolean(subRow))
+        setHasActiveSubscription(Boolean(data))
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'No se pudo cargar el perfil.')
@@ -116,5 +119,5 @@ export function useProfile(session: Session | null): UseProfileResult {
 
   const reload = useCallback(() => setVersion((v) => v + 1), [])
 
-  return { profile, isAdmin, hasActiveSubscription, loading, error, reload }
+  return { profile, isAdmin, hasActiveSubscription, planLimitsByPlan, loading, error, reload }
 }

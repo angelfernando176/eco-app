@@ -12,6 +12,7 @@ import {
   TrashIcon,
   type DataTableColumn,
 } from '../../ui'
+import type { PlanLimits } from '../plan/limits'
 import { getPlanLimits } from '../plan/rules'
 import { countOwnedBusinesses, deleteBusiness, listBusinesses } from './api'
 import { canCreateBusiness, canDeleteBusiness } from './rules'
@@ -58,6 +59,7 @@ interface BusinessListPageProps {
   profile: User
   isAdmin: boolean
   hasActiveSubscription: boolean
+  planLimitsByPlan: Record<string, PlanLimits>
   onCreate: () => void
   onEdit: (businessId: string) => void
 }
@@ -66,6 +68,7 @@ export default function BusinessListPage({
   profile,
   isAdmin,
   hasActiveSubscription,
+  planLimitsByPlan,
   onCreate,
   onEdit,
 }: BusinessListPageProps) {
@@ -149,8 +152,8 @@ export default function BusinessListPage({
     }
   }, [isAdmin, profile.id, reloadVersion])
 
-  const canCreate = canCreateBusiness({ isAdmin, hasActiveSubscription, ownedCount })
-  const businessLimit = getPlanLimits({ isAdmin, hasActiveSubscription }).businesses
+  const canCreate = canCreateBusiness({ isAdmin, hasActiveSubscription, ownedCount, planLimitsByPlan })
+  const businessLimit = getPlanLimits({ isAdmin, hasActiveSubscription }, planLimitsByPlan).businesses
 
   function updateFilter(field: SearchableField, value: string) {
     setFilterInputs((prev) => ({ ...prev, [field]: value }))

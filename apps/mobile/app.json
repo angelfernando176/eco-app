@@ -21,6 +21,8 @@
     },
     "plugins": [
       "expo-video",
+      "expo-notifications",
+      "@react-native-community/datetimepicker",
       [
         "expo-location",
         {

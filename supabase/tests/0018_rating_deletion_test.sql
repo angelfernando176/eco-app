@@ -158,7 +158,10 @@ from users where email = 'sub-del-owner@test.eco';
 
 reset role;
 
-set local role authenticated;
+-- Siembra directa (sin pasar por submit_rating, que ahora limita a 1 por día
+-- por negocio): se queda en el rol postgres para saltarse RLS en los INSERT
+-- de abajo, pero igual fija request.jwt.claims (delete_rating resuelve el
+-- usuario actuante por esa claim, no por el rol SQL).
 set local "request.jwt.claims" to '{"sub":"00000000-0000-0000-0000-0000000018c1"}';
 
 do $$

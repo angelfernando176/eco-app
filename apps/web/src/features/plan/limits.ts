@@ -48,9 +48,10 @@ const SUBSCRIBED_LIMITS: PlanLimits = {
   canMarkPrimarySecondary: false,
 }
 
-/** Single source of truth for the three plan tiers (admin / sin suscripción / con suscripción). */
-export const PLAN_LIMITS = {
+/** Fallback used only if `plan_limits` (Supabase) hasn't loaded yet or a plan key is missing there;
+ * the table is the actual source of truth, see plan/api.ts and plan/rules.ts. */
+export const DEFAULT_PLAN_LIMITS: Record<'admin' | 'subscribed' | 'free', PlanLimits> = {
   admin: ADMIN_LIMITS,
   free: FREE_LIMITS,
   subscribed: SUBSCRIBED_LIMITS,
-} as const
+}

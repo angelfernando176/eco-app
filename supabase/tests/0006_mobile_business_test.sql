@@ -7,7 +7,7 @@
 -- proyecto y no se lee ni se modifica.
 
 begin;
-select plan(33);
+select plan(31);
 
 set search_path to ECO, extensions;
 
@@ -56,9 +56,9 @@ values ('Mobile', 'Inactive', '25-34', 'mobile-inactive-owner@test.eco', 2, 'ina
 select lives_ok($$
   select ECO.register_mobile_business(
     (select id from users where email = 'mobile-owner@test.eco'),
-    'Café Móvil', '111', '099', 0, 0, 'abc123', 'Café', 1.5
+    'Café Móvil', '111', '099', 0, 0, 'Café', 1.5
   )
-$$, 'register_mobile_business acepta datos válidos y password con letras y números');
+$$, 'register_mobile_business acepta datos válidos');
 
 select is(
   (select count(*)::int from businesses where trade_name = 'Café Móvil' and status = 'active'),
@@ -84,36 +84,22 @@ select is(
 
 select throws_ok($$
   select ECO.register_mobile_business(
-    (select id from users where email = 'mobile-owner@test.eco'),
-    'Otro Café', '112', '099', 0, 0, 'abcdef', 'Café', 1.5
-  )
-$$, 'P0001', NULL, 'register_mobile_business rechaza password sin dígitos');
-
-select throws_ok($$
-  select ECO.register_mobile_business(
-    (select id from users where email = 'mobile-owner@test.eco'),
-    'Otro Café', '112', '099', 0, 0, 'abc1', 'Café', 1.5
-  )
-$$, 'P0001', NULL, 'register_mobile_business rechaza password menor a 6 caracteres');
-
-select throws_ok($$
-  select ECO.register_mobile_business(
     (select id from users where email = 'web-owner@test.eco'),
-    'Otro Café', '112', '099', 0, 0, 'abc123', 'Café', 1.5
+    'Otro Café', '112', '099', 0, 0, 'Café', 1.5
   )
-$$, 'P0001', NULL, 'register_mobile_business rechaza un dueño que no es type=2');
+$$, 'P0001', NULL, 'register_mobile_business rechaza un dueño que no es type=2 ni admin');
 
 select throws_ok($$
   select ECO.register_mobile_business(
     (select id from users where email = 'mobile-inactive-owner@test.eco'),
-    'Otro Café', '112', '099', 0, 0, 'abc123', 'Café', 1.5
+    'Otro Café', '112', '099', 0, 0, 'Café', 1.5
   )
 $$, 'P0001', NULL, 'register_mobile_business rechaza un dueño móvil inactivo');
 
 select throws_ok($$
   select ECO.register_mobile_business(
     gen_random_uuid(),
-    'Otro Café', '112', '099', 0, 0, 'abc123', 'Café', 1.5
+    'Otro Café', '112', '099', 0, 0, 'Café', 1.5
   )
 $$, 'P0001', NULL, 'register_mobile_business rechaza un dueño desconocido');
 
@@ -127,6 +113,9 @@ select lives_ok($$
     'Café Móvil Editado', '111', '098', 1, 1, 'Café Grande', 2.0
   )
 $$, 'update_mobile_business acepta al dueño real');
+-- Nota: register_mobile_business/update_mobile_business ya no reciben password
+-- (0009_remove_business_password.sql eliminó businesses.password_hash por
+-- completo; la autenticación de la cuenta móvil vive solo en users.password_hash).
 
 select is(
   (select trade_name from businesses where ruc = '111' and phone = '098'),
@@ -273,7 +262,7 @@ values ('Mobile', 'NoSub', '25-34', 'mobile-nosub@test.eco', 2, 'active');
 
 select ECO.register_mobile_business(
   (select id from users where email = 'mobile-nosub@test.eco'),
-  'Negocio Sin Sub', '444', '096', 2, 2, 'abc123', 'Producto', 1
+  'Negocio Sin Sub', '444', '096', 2, 2, 'Producto', 1
 );
 
 select lives_ok($$
