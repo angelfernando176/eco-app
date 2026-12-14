@@ -2,12 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Alert, Button, Field, Tag } from '../../ui'
 import type { BusinessTabProps } from '../businesses/tabTypes'
 import { isUnderLimit } from '../plan/rules'
-import SubscriptionPopup from '../subscriptions/SubscriptionPopup'
+import SubscriptionCallToAction from '../subscriptions/SubscriptionCallToAction'
 import { addSkill, deleteSkill, listSkills } from './api'
 import { validateSkillName, CATALOG_FIELD_LIMITS } from './rules'
 import type { Skill } from './types'
 
-export default function SkillsTab({ business, plan }: BusinessTabProps) {
+export default function SkillsTab({ business, plan, hasActiveSubscription }: BusinessTabProps) {
   const [skills, setSkills] = useState<Skill[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -20,7 +20,6 @@ export default function SkillsTab({ business, plan }: BusinessTabProps) {
 
   const [removingId, setRemovingId] = useState<string | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
-  const [subscriptionPopupOpen, setSubscriptionPopupOpen] = useState(false)
 
   function reload() {
     setLoading(true)
@@ -121,15 +120,12 @@ export default function SkillsTab({ business, plan }: BusinessTabProps) {
             <span className="field__hint">
               Alcanzaste el límite de {plan.skills} skill(s) de tu plan. Eliminá una skill para agregar otra. Para
               agregar más skills y facilitar la búsqueda de su negocio, puede activar una suscripción{' '}
-              <Button type="button" variant="link" onClick={() => setSubscriptionPopupOpen(true)}>
-                Activar suscripción
-              </Button>
+              <SubscriptionCallToAction hasActiveSubscription={hasActiveSubscription} />
             </span>
           )}
 
           {submitError && <Alert tone="error">{submitError}</Alert>}
           {submitSuccess && <Alert tone="success">{submitSuccess}</Alert>}
-          <SubscriptionPopup open={subscriptionPopupOpen} onClose={() => setSubscriptionPopupOpen(false)} />
         </>
       )}
     </div>
