@@ -49,7 +49,7 @@ de la que depende esta: operarios y horarios de atención).
 
 ## Tasks
 
-- [ ] T1 — Migración: `appointment_duration_options` (seed 30/60/90/120) +
+- [x] T1 — Migración: `appointment_duration_options` (seed 30/60/90/120) +
   `businesses.appointment_duration_minutes`; tabla `appointments` + RLS
   (dueño/admin ven las citas de su negocio vía sesión web; el cliente
   dueño de la cita vía `mobile_user_id`, pero sin sesión para móvil, así
@@ -63,25 +63,44 @@ de la que depende esta: operarios y horarios de atención).
   `accept_appointment_change_mobile(appointment_id, mobile_user_id)`,
   `list_business_appointments_mobile(business_id, owner_id)`,
   `reschedule_appointment_mobile(appointment_id, owner_id, new_date,
-  new_start_time)`. Tests pgTAP. Route: inline (tablas/RPCs nuevos,
-  cálculo de disponibilidad concurrente — riesgo item 1/4, marcar para
-  revisión). Spec: S1, S2, S7.
-- [ ] T2 — Web + móvil Configuración: agregar el campo "Tiempo que dura la
+  new_start_time)`. Tests pgTAP (`0023_appointments_test.sql`).
+  Verificado por lectura exhaustiva de `0023_appointments.sql`: las 7
+  RPCs, la tabla y las políticas RLS existen tal como se pidió. Route:
+  inline (tablas/RPCs nuevos, cálculo de disponibilidad concurrente —
+  riesgo item 1/4, marcar para revisión). Spec: S1, S2, S7.
+- [x] T2 — Web + móvil Configuración: agregar el campo "Tiempo que dura la
   cita" (select de `appointment_duration_options`) a `ConfigTab` (web) y a
-  la pestaña Configuración (móvil), ya existentes. Spec: S1.
-- [ ] T3 — Móvil: dependencias nuevas `expo-notifications` (recordatorio
+  la pestaña Configuración (móvil), ya existentes. Verificado:
+  `apps/web/src/features/businesses/{configApi.ts,ConfigTab.tsx}` y
+  `apps/mobile/src/services/mobileConfigApi.ts`. Spec: S1.
+- [x] T3 — Móvil: dependencias nuevas `expo-notifications` (recordatorio
   local) y `@react-native-community/datetimepicker` (calendario de
-  fecha), resueltas con `expo install`.
-- [ ] T4 — Móvil cliente: pestaña "Citas" (entre Mapas y Videos) con el
+  fecha), resueltas con `expo install`. Verificado en
+  `apps/mobile/package.json` (expo-notifications ~0.29.14,
+  @react-native-community/datetimepicker 8.2.0).
+- [x] T4 — Móvil cliente: pestaña "Citas" (entre Mapas y Videos) con el
   formulario de solicitud (calendario, reloj analógico real con
   arrastre + AM/PM, búsqueda de disponibilidad coloreada, descripción,
   "Solicitar"), confirmación + notificación local 30 min antes, y el
   listado "Mis citas" (color verde/rojo, borrar con confirmación, aceptar
-  cambio con popup). Spec: S3, S4, S5.
-- [ ] T5 — Móvil dueño: pestaña "Citas" en BusinessEditScreen (lista,
-  selección para editar fecha/hora, guardar deja en rojo). Spec: S6.
-- [ ] T6 — Verificación: typecheck de todo el repo + `supabase db reset` +
-  `supabase test db` en verde.
+  cambio con popup). Implementado en
+  `apps/mobile/src/screens/business/CitasTab.tsx` +
+  `apps/mobile/src/services/appointmentNotifications.ts`; posición de
+  pestaña confirmada en `BusinessDetailScreen.tsx` (mapa, citas, videos,
+  ...); popup de cambio con botones "Aceptar"/"Eliminar cita" confirmado.
+  Spec: S3, S4, S5.
+- [x] T5 — Móvil dueño: pestaña "Citas" en BusinessEditScreen (lista,
+  selección para editar fecha/hora, guardar deja en rojo). Implementado en
+  `CitasTab` (BusinessEditScreen.tsx): lista vía
+  `list_business_appointments_mobile`, al elegir una carga fecha
+  (DateTimePicker) y hora (AnalogTimePicker) editables + descripción
+  solo-lectura, "Guardar" llama `reschedule_appointment_mobile` (deja
+  `changed_pending_acceptance`). Commit 144cff8. Route: worker. Spec: S6.
+- [x] T6 — Verificación: typecheck de todo el repo + `supabase db reset` +
+  `supabase test db` en verde. `npm run typecheck` limpio (mobile, web,
+  shared). `supabase db reset` aplicó 0001-0023 sin errores. `supabase
+  test db`: 15 archivos, 251 tests, PASS (incluye
+  `0023_appointments_test.sql`).
 
 ## Log
 
