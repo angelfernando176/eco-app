@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker'
-import { AnalogTimePicker, type ClockMode, type HourAvailability } from '../../components/AnalogTimePicker'
+import { AnalogTimePicker, type ClockMode, type SlotAvailability } from '../../components/AnalogTimePicker'
 import { Banner } from '../../components/Banner'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
@@ -45,25 +45,48 @@ function to24Hour(hour12: number, meridiem: Meridiem): number {
   return hour12 === 12 ? 12 : hour12 + 12
 }
 
-function buildHourAvailability(
+function slotStartMinutes(slotStart: string): number {
+  const hour = Number(slotStart.slice(0, 2))
+  const minute = Number(slotStart.slice(3, 5))
+  return hour * 60 + minute
+}
+
+/**
+ * Builds a 24-segment (half-hour) ring availability map for the given meridiem.
+ * A backend slot wider than 30 minutes (business appointment_duration_minutes
+ * 60/90/120) marks every half-hour segment it spans, not just its start.
+ */
+function buildRingAvailability(
   slots: ReadonlyArray<{ slotStart: string; operatorCount: number; takenCount: number }>,
   meridiem: Meridiem
-): Partial<Record<number, HourAvailability>> {
-  const result: Partial<Record<number, HourAvailability>> = {}
-  for (const slot of slots) {
-    const hour24 = Number(slot.slotStart.slice(0, 2))
-    const isPm = hour24 >= 12
-    if ((meridiem === 'PM') !== isPm) continue
+): Partial<Record<number, SlotAvailability>> {
+  const result: Partial<Record<number, SlotAvailability>> = {}
+  if (slots.length === 0) return result
 
-    let hour12 = hour24 % 12
-    if (hour12 === 0) hour12 = 12
+  const sorted = [...slots].sort((a, b) => slotStartMinutes(a.slotStart) - slotStartMinutes(b.slotStart))
+  const gaps = sorted.slice(1).map((slot, i) => slotStartMinutes(slot.slotStart) - slotStartMinutes(sorted[i].slotStart))
+  const duration = gaps.length > 0 ? Math.min(...gaps) : 30
 
+  for (const slot of sorted) {
     const free = slot.takenCount < slot.operatorCount
-    const current = result[hour12]
-    if (free) {
-      result[hour12] = 'free'
-    } else if (current !== 'free') {
-      result[hour12] = 'taken'
+    const startMinutes = slotStartMinutes(slot.slotStart)
+    for (let offset = 0; offset < duration; offset += 30) {
+      const totalMinutes = startMinutes + offset
+      const hour24 = Math.floor(totalMinutes / 60) % 24
+      const half = totalMinutes % 60 >= 30 ? 1 : 0
+      const isPm = hour24 >= 12
+      if ((meridiem === 'PM') !== isPm) continue
+
+      let hour12 = hour24 % 12
+      if (hour12 === 0) hour12 = 12
+      const segment = (hour12 % 12) * 2 + half
+
+      const current = result[segment]
+      if (free) {
+        result[segment] = 'free'
+      } else if (current !== 'free') {
+        result[segment] = 'taken'
+      }
     }
   }
   return result
@@ -110,7 +133,8 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
 
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
-  const [hourAvailability, setHourAvailability] = useState<Partial<Record<number, HourAvailability>>>({})
+  const [noAvailability, setNoAvailability] = useState(false)
+  const [ringAvailability, setRingAvailability] = useState<Partial<Record<number, SlotAvailability>>>({})
 
   const [description, setDescription] = useState('')
   const [requesting, setRequesting] = useState(false)
@@ -180,18 +204,22 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
     setShowDatePicker(false)
     if (selected) {
       setDate(selected)
-      setHourAvailability({})
+      setRingAvailability({})
+      setNoAvailability(false)
     }
   }
 
   async function handleBuscarDisponibilidad() {
     setSearching(true)
     setSearchError(null)
+    setNoAvailability(false)
     try {
       const slots = await getAppointmentAvailability(businessId, toDateIso(date))
-      setHourAvailability(buildHourAvailability(slots, meridiem))
+      setRingAvailability(buildRingAvailability(slots, meridiem))
+      setNoAvailability(slots.length === 0)
     } catch (err) {
-      setSearchError(err instanceof Error ? err.message : 'No se pudo buscar la disponibilidad.')
+      const message = err instanceof Error ? err.message : 'No se pudo buscar la disponibilidad.'
+      setSearchError(message)
     } finally {
       setSearching(false)
     }
@@ -199,12 +227,20 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
 
   function handleMeridiemChange(next: Meridiem) {
     setMeridiem(next)
-    setHourAvailability({})
+    setRingAvailability({})
+    setNoAvailability(false)
+  }
+
+  function handleSelectSlot(h: number, m: number) {
+    setHour12(h)
+    setHourText(String(h))
+    setMinute(m)
+    setMinuteText(pad2(m))
   }
 
   function resetForm() {
     setDescription('')
-    setHourAvailability({})
+    setRingAvailability({})
   }
 
   async function handleSolicitar() {
@@ -311,7 +347,7 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
           <DateTimePicker value={date} mode="date" minimumDate={new Date()} onChange={handleDateChange} />
         ) : null}
 
-        <Pressable style={styles.timeFieldWrap} onPress={() => setClockMode('hour')}>
+        <Pressable style={styles.hourFieldWrap} onPress={() => setClockMode('hour')}>
           <TextField
             label="Hora"
             value={hourText}
@@ -321,7 +357,7 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
             maxLength={2}
           />
         </Pressable>
-        <Pressable style={styles.timeFieldWrap} onPress={() => setClockMode('minute')}>
+        <Pressable style={styles.minuteFieldWrap} onPress={() => setClockMode('minute')}>
           <TextField
             label="Min"
             value={minuteText}
@@ -345,26 +381,34 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
           mode={clockMode}
           onHourChange={handleHourChange}
           onMinuteChange={handleMinuteChange}
-          hourAvailability={hourAvailability}
+          ringAvailability={ringAvailability}
+          onSelectSlot={handleSelectSlot}
+        />
+      </View>
+
+      {requestError ? <Banner variant="error" message={requestError} /> : null}
+      {searchError ? (
+        <Banner variant="error" message={searchError} />
+      ) : noAvailability ? (
+        <Banner variant="info" message="El negocio no tiene horarios disponibles para esa fecha." />
+      ) : null}
+
+      <View style={styles.actionsRow}>
+        <Button
+          title="🔍 Buscar disponibilidad"
+          variant="secondary"
+          onPress={() => void handleBuscarDisponibilidad()}
+          loading={searching}
+          style={styles.actionButton}
         />
         <Button
           title="Solicitar"
           onPress={() => void handleSolicitar()}
           loading={requesting}
           disabled={!canSubmit}
-          style={styles.solicitarButton}
+          style={styles.actionButton}
         />
       </View>
-
-      {requestError ? <Banner variant="error" message={requestError} /> : null}
-
-      <Button
-        title="🔍 Buscar disponibilidad"
-        variant="secondary"
-        onPress={() => void handleBuscarDisponibilidad()}
-        loading={searching}
-      />
-      {searchError ? <Banner variant="error" message={searchError} /> : null}
 
       <View style={styles.fieldBlock} onLayout={handleDescriptionLayout}>
         <TextField
@@ -456,11 +500,12 @@ const styles = StyleSheet.create({
   },
   dateTimeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'flex-end',
     gap: spacing[2],
   },
   dateFieldWrap: {
-    flex: 2,
+    width: 170,
     gap: spacing[1],
   },
   dateButton: {
@@ -475,21 +520,26 @@ const styles = StyleSheet.create({
     fontSize: typography.size.sm,
     color: colors.gray[900],
   },
-  timeFieldWrap: {
-    flex: 1,
-    minWidth: 56,
+  hourFieldWrap: {
+    width: 50,
+  },
+  minuteFieldWrap: {
+    width: 50,
   },
   meridiemRow: {
     flexDirection: 'row',
     gap: spacing[1],
   },
   clockRow: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing[3],
   },
-  solicitarButton: {
+  actionsRow: {
+    flexDirection: 'row',
+    gap: spacing[2],
+  },
+  actionButton: {
     flex: 1,
+    paddingVertical: spacing[2],
   },
   counter: {
     fontSize: typography.size.xs,
