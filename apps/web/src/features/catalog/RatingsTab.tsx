@@ -61,6 +61,15 @@ export default function RatingsTab({ business, isAdmin }: BusinessTabProps) {
 
       {!loading && !loadError && (
         <>
+          {ratings.length > 0 && (
+            <div className="card">
+              <h3 className="product-card__name">
+                {(ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length).toFixed(1)} / 5
+              </h3>
+              <span className="field__hint">{ratings.length} calificación{ratings.length === 1 ? '' : 'es'}</span>
+            </div>
+          )}
+
           {ratings.length === 0 && <p>Este negocio todavía no tiene calificaciones.</p>}
 
           {ratings.map((rating) => {

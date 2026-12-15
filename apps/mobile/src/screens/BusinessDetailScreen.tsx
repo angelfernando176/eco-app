@@ -6,7 +6,6 @@ import { CitasTab } from './business/CitasTab'
 import { ContactTab } from './business/ContactTab'
 import { MapTab } from './business/MapTab'
 import { MenuTab } from './business/MenuTab'
-import { RankingTab } from './business/RankingTab'
 import { RateTab } from './business/RateTab'
 import { VideosTab } from './business/VideosTab'
 import type { BusinessResult } from '../services/businessSearchLogic'
@@ -18,13 +17,12 @@ export interface BusinessDetailScreenProps {
   onBack: () => void
 }
 
-type TabKey = 'mapa' | 'citas' | 'videos' | 'ranking' | 'menu' | 'contacto' | 'calificar'
+type TabKey = 'mapa' | 'citas' | 'videos' | 'menu' | 'contacto' | 'calificar'
 
 const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
   { key: 'mapa', label: 'Mapa' },
   { key: 'citas', label: 'Citas' },
   { key: 'videos', label: 'Videos' },
-  { key: 'ranking', label: 'Ranking' },
   { key: 'menu', label: 'Producto' },
   { key: 'contacto', label: 'Contacto' },
   { key: 'calificar', label: 'Calificar' },
@@ -33,7 +31,6 @@ const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
 export function BusinessDetailScreen({ business, onBack }: BusinessDetailScreenProps) {
   const [activeTab, setActiveTab] = useState<TabKey>('mapa')
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<TabKey>>(new Set(['mapa']))
-  const [ratingRefreshToken, setRatingRefreshToken] = useState(0)
   const mobileUserId = obtenerIngreso()?.remoteUserId ?? null
 
   function handleSelectTab(tab: TabKey) {
@@ -41,10 +38,6 @@ export function BusinessDetailScreen({ business, onBack }: BusinessDetailScreenP
     if (!visitedTabs.has(tab)) {
       setVisitedTabs(new Set([...visitedTabs, tab]))
     }
-  }
-
-  function handleRatingSubmitted() {
-    setRatingRefreshToken((token) => token + 1)
   }
 
   return (
@@ -74,12 +67,6 @@ export function BusinessDetailScreen({ business, onBack }: BusinessDetailScreenP
           </View>
         ) : null}
 
-        {visitedTabs.has('ranking') ? (
-          <View style={hiddenStyle(activeTab !== 'ranking')}>
-            <RankingTab businessId={business.id} refreshToken={ratingRefreshToken} />
-          </View>
-        ) : null}
-
         {visitedTabs.has('menu') ? (
           <View style={hiddenStyle(activeTab !== 'menu')}>
             <MenuTab businessId={business.id} />
@@ -94,7 +81,7 @@ export function BusinessDetailScreen({ business, onBack }: BusinessDetailScreenP
 
         {visitedTabs.has('calificar') ? (
           <View style={hiddenStyle(activeTab !== 'calificar')}>
-            <RateTab businessId={business.id} onSubmitted={handleRatingSubmitted} />
+            <RateTab businessId={business.id} onSubmitted={() => {}} />
           </View>
         ) : null}
       </View>

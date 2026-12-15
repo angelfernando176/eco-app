@@ -102,19 +102,10 @@ export default function SubscriptionPopup({ open, onClose }: SubscriptionPopupPr
           <InfoTooltip label="Límites de tamaño y formato de fotos y videos" lines={LIMITS_TOOLTIP_LINES} />
         </p>
 
-        <div>
-          <h4>Precios</h4>
-          <ul>
-            {DURATION_OPTIONS.map((option) => (
-              <li key={option.months}>{option.label}</li>
-            ))}
-          </ul>
-        </div>
-
         <form className="stack" onSubmit={handleSubmit}>
           <Field
             as="select"
-            label="Duración"
+            label="periodo - costo"
             value={months}
             disabled={submitting}
             onChange={(e) => setMonths(e.target.value ? (Number(e.target.value) as SubscriptionDurationMonths) : '')}

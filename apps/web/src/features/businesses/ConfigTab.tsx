@@ -45,15 +45,9 @@ export default function ConfigTab({ business }: ConfigTabProps) {
   const [loadError, setLoadError] = useState<string | null>(null)
 
   const [operatorCountInput, setOperatorCountInput] = useState('1')
-  const [operatorSaving, setOperatorSaving] = useState(false)
-  const [operatorError, setOperatorError] = useState<string | null>(null)
-  const [operatorSuccess, setOperatorSuccess] = useState<string | null>(null)
 
   const [durationOptions, setDurationOptions] = useState<AppointmentDurationOption[]>([])
   const [durationMinutes, setDurationMinutes] = useState<number>(30)
-  const [durationSaving, setDurationSaving] = useState(false)
-  const [durationError, setDurationError] = useState<string | null>(null)
-  const [durationSuccess, setDurationSuccess] = useState<string | null>(null)
 
   const [hours, setHours] = useState<Record<DayType, DayHoursState>>({
     weekday: defaultDayState(),
@@ -61,9 +55,10 @@ export default function ConfigTab({ business }: ConfigTabProps) {
     sunday: defaultDayState(),
     holiday: defaultDayState(),
   })
-  const [hoursSaving, setHoursSaving] = useState(false)
-  const [hoursError, setHoursError] = useState<string | null>(null)
-  const [hoursSuccess, setHoursSuccess] = useState<string | null>(null)
+
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saveSuccess, setSaveSuccess] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -108,48 +103,19 @@ export default function ConfigTab({ business }: ConfigTabProps) {
     setHours((prev) => ({ ...prev, [dayType]: { ...prev[dayType], ...patch } }))
   }
 
-  async function handleSaveDuration(event: FormEvent) {
-    event.preventDefault()
-    setDurationError(null)
-    setDurationSuccess(null)
-    setDurationSaving(true)
-    try {
-      await setAppointmentDurationMinutes(business.id, durationMinutes)
-      setDurationSuccess('Duración de la cita actualizada.')
-    } catch (err) {
-      setDurationError(err instanceof Error ? err.message : 'No se pudo guardar la duración de la cita.')
-    } finally {
-      setDurationSaving(false)
-    }
+  async function handleSaveDuration() {
+    await setAppointmentDurationMinutes(business.id, durationMinutes)
   }
 
-  async function handleSaveOperators(event: FormEvent) {
-    event.preventDefault()
-    setOperatorError(null)
-    setOperatorSuccess(null)
-
+  async function handleSaveOperators() {
     const count = Number(operatorCountInput)
     if (!Number.isInteger(count) || count < 1 || count > 50) {
-      setOperatorError('Ingresá un número entero entre 1 y 50.')
-      return
+      throw new Error('Ingresá un número entero entre 1 y 50.')
     }
-
-    setOperatorSaving(true)
-    try {
-      await setOperatorCount(business.id, count)
-      setOperatorSuccess('Cantidad de operarios actualizada.')
-    } catch (err) {
-      setOperatorError(err instanceof Error ? err.message : 'No se pudo guardar la cantidad de operarios.')
-    } finally {
-      setOperatorSaving(false)
-    }
+    await setOperatorCount(business.id, count)
   }
 
-  async function handleSaveHours(event: FormEvent) {
-    event.preventDefault()
-    setHoursError(null)
-    setHoursSuccess(null)
-
+  async function handleSaveHours() {
     const payload: BusinessHoursEntry[] = []
     for (const dayType of DAY_TYPES) {
       const day = hours[dayType]
@@ -158,24 +124,36 @@ export default function ConfigTab({ business }: ConfigTabProps) {
         continue
       }
       if (!day.startTime || !day.endTime) {
-        setHoursError(`Completá la hora de inicio y fin de ${DAY_LABELS[dayType]}, o marcalo como cerrado.`)
-        return
+        throw new Error(`Completá la hora de inicio y fin de ${DAY_LABELS[dayType]}, o marcalo como cerrado.`)
       }
       if (day.startTime >= day.endTime) {
-        setHoursError(`En ${DAY_LABELS[dayType]}, la hora de inicio debe ser anterior a la de fin.`)
-        return
+        throw new Error(`En ${DAY_LABELS[dayType]}, la hora de inicio debe ser anterior a la de fin.`)
       }
       payload.push({ dayType, startTime: day.startTime, endTime: day.endTime })
     }
+    await saveBusinessHours(business.id, payload)
+  }
 
-    setHoursSaving(true)
-    try {
-      await saveBusinessHours(business.id, payload)
-      setHoursSuccess('Horario de atención actualizado.')
-    } catch (err) {
-      setHoursError(err instanceof Error ? err.message : 'No se pudo guardar el horario.')
-    } finally {
-      setHoursSaving(false)
+  async function handleSaveAll(event: FormEvent) {
+    event.preventDefault()
+    setSaveError(null)
+    setSaveSuccess(null)
+    setSaving(true)
+
+    const errors: string[] = []
+    for (const save of [handleSaveDuration, handleSaveOperators, handleSaveHours]) {
+      try {
+        await save()
+      } catch (err) {
+        errors.push(err instanceof Error ? err.message : 'No se pudo guardar la configuración.')
+      }
+    }
+
+    setSaving(false)
+    if (errors.length > 0) {
+      setSaveError(errors.join(' '))
+    } else {
+      setSaveSuccess('Configuración guardada.')
     }
   }
 
@@ -193,16 +171,16 @@ export default function ConfigTab({ business }: ConfigTabProps) {
   }
 
   return (
-    <div className="stack">
+    <form className="stack" onSubmit={handleSaveAll}>
       <section className="form-section">
         <h3 className="form-section__title">Duración de la cita</h3>
-        <form className="cluster" onSubmit={handleSaveDuration}>
+        <div className="cluster">
           <Field
             as="select"
             label="Tiempo que dura en atender la cita"
             value={durationMinutes}
             onChange={(e) => setDurationMinutes(Number(e.target.value))}
-            disabled={durationSaving}
+            disabled={saving}
           >
             {durationOptions.map((option) => (
               <option key={option.minutes} value={option.minutes}>
@@ -210,17 +188,12 @@ export default function ConfigTab({ business }: ConfigTabProps) {
               </option>
             ))}
           </Field>
-          <Button type="submit" loading={durationSaving}>
-            Guardar
-          </Button>
-        </form>
-        {durationError && <Alert tone="error">{durationError}</Alert>}
-        {durationSuccess && <Alert tone="success">{durationSuccess}</Alert>}
+        </div>
       </section>
 
       <section className="form-section">
         <h3 className="form-section__title">Operarios</h3>
-        <form className="cluster" onSubmit={handleSaveOperators}>
+        <div className="cluster">
           <Field
             label="Cantidad de operarios"
             type="number"
@@ -228,19 +201,14 @@ export default function ConfigTab({ business }: ConfigTabProps) {
             max={50}
             value={operatorCountInput}
             onChange={(e) => setOperatorCountInput(e.target.value)}
-            disabled={operatorSaving}
+            disabled={saving}
           />
-          <Button type="submit" loading={operatorSaving}>
-            Guardar
-          </Button>
-        </form>
-        {operatorError && <Alert tone="error">{operatorError}</Alert>}
-        {operatorSuccess && <Alert tone="success">{operatorSuccess}</Alert>}
+        </div>
       </section>
 
       <section className="form-section">
         <h3 className="form-section__title">Horario de atención</h3>
-        <form className="stack" onSubmit={handleSaveHours}>
+        <div className="stack">
           {DAY_TYPES.map((dayType) => (
             <div key={dayType} className="cluster">
               <span className="form-section__title">{DAY_LABELS[dayType]}</span>
@@ -249,7 +217,7 @@ export default function ConfigTab({ business }: ConfigTabProps) {
                   type="checkbox"
                   checked={hours[dayType].closed}
                   onChange={(e) => updateDay(dayType, { closed: e.target.checked })}
-                  disabled={hoursSaving}
+                  disabled={saving}
                 />
                 Cerrado
               </label>
@@ -260,26 +228,29 @@ export default function ConfigTab({ business }: ConfigTabProps) {
                     type="time"
                     value={hours[dayType].startTime}
                     onChange={(e) => updateDay(dayType, { startTime: e.target.value })}
-                    disabled={hoursSaving}
+                    disabled={saving}
                   />
                   <Field
                     label="Hasta"
                     type="time"
                     value={hours[dayType].endTime}
                     onChange={(e) => updateDay(dayType, { endTime: e.target.value })}
-                    disabled={hoursSaving}
+                    disabled={saving}
                   />
                 </>
               )}
             </div>
           ))}
-          <Button type="submit" loading={hoursSaving}>
-            Guardar horarios
-          </Button>
-        </form>
-        {hoursError && <Alert tone="error">{hoursError}</Alert>}
-        {hoursSuccess && <Alert tone="success">{hoursSuccess}</Alert>}
+        </div>
       </section>
-    </div>
+
+      <div className="cluster">
+        <Button type="submit" loading={saving}>
+          Guardar
+        </Button>
+      </div>
+      {saveError && <Alert tone="error">{saveError}</Alert>}
+      {saveSuccess && <Alert tone="success">{saveSuccess}</Alert>}
+    </form>
   )
 }

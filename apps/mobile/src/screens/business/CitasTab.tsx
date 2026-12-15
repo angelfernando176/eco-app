@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker'
 import { AnalogTimePicker, type ClockMode, type HourAvailability } from '../../components/AnalogTimePicker'
 import { Banner } from '../../components/Banner'
@@ -119,6 +119,17 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
   const [myAppointments, setMyAppointments] = useState<MyAppointment[]>([])
   const [loadingList, setLoadingList] = useState(true)
   const [listError, setListError] = useState<string | null>(null)
+
+  const scrollRef = useRef<ScrollView>(null)
+  const [descriptionY, setDescriptionY] = useState(0)
+
+  function handleDescriptionLayout(event: LayoutChangeEvent) {
+    setDescriptionY(event.nativeEvent.layout.y)
+  }
+
+  function handleDescriptionFocus() {
+    scrollRef.current?.scrollTo({ y: Math.max(descriptionY - spacing[4], 0), animated: true })
+  }
 
   async function loadMyAppointments() {
     setLoadingList(true)
@@ -281,20 +292,25 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
   const canSubmit = !requesting && description.trim().length > 0
 
   return (
-    <View style={styles.container}>
+    <ScrollView
+      ref={scrollRef}
+      style={styles.scroll}
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+    >
       <Text style={styles.sectionTitle}>Pedir cita</Text>
 
-      <View style={styles.fieldBlock}>
-        <Text style={styles.label}>Fecha</Text>
-        <Pressable style={styles.dateButton} onPress={() => setShowDatePicker(true)}>
-          <Text style={styles.dateButtonText}>{formatDateDisplay(date)}</Text>
+      <View style={styles.dateTimeRow}>
+        <Pressable style={styles.dateFieldWrap} onPress={() => setShowDatePicker(true)}>
+          <Text style={styles.label}>Fecha</Text>
+          <View style={styles.dateButton}>
+            <Text style={styles.dateButtonText}>{formatDateDisplay(date)}</Text>
+          </View>
         </Pressable>
         {showDatePicker ? (
           <DateTimePicker value={date} mode="date" minimumDate={new Date()} onChange={handleDateChange} />
         ) : null}
-      </View>
 
-      <View style={styles.timeFieldsRow}>
         <Pressable style={styles.timeFieldWrap} onPress={() => setClockMode('hour')}>
           <TextField
             label="Hora"
@@ -307,7 +323,7 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
         </Pressable>
         <Pressable style={styles.timeFieldWrap} onPress={() => setClockMode('minute')}>
           <TextField
-            label="Minutos"
+            label="Min"
             value={minuteText}
             onChangeText={handleMinuteTextChange}
             onFocus={() => setClockMode('minute')}
@@ -315,21 +331,32 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
             maxLength={2}
           />
         </Pressable>
+
+        <View style={styles.meridiemRow}>
+          <Chip label="AM" selected={meridiem === 'AM'} onPress={() => handleMeridiemChange('AM')} />
+          <Chip label="PM" selected={meridiem === 'PM'} onPress={() => handleMeridiemChange('PM')} />
+        </View>
       </View>
 
-      <View style={styles.meridiemRow}>
-        <Chip label="AM" selected={meridiem === 'AM'} onPress={() => handleMeridiemChange('AM')} />
-        <Chip label="PM" selected={meridiem === 'PM'} onPress={() => handleMeridiemChange('PM')} />
+      <View style={styles.clockRow}>
+        <AnalogTimePicker
+          hour12={hour12}
+          minute={minute}
+          mode={clockMode}
+          onHourChange={handleHourChange}
+          onMinuteChange={handleMinuteChange}
+          hourAvailability={hourAvailability}
+        />
+        <Button
+          title="Solicitar"
+          onPress={() => void handleSolicitar()}
+          loading={requesting}
+          disabled={!canSubmit}
+          style={styles.solicitarButton}
+        />
       </View>
 
-      <AnalogTimePicker
-        hour12={hour12}
-        minute={minute}
-        mode={clockMode}
-        onHourChange={handleHourChange}
-        onMinuteChange={handleMinuteChange}
-        hourAvailability={hourAvailability}
-      />
+      {requestError ? <Banner variant="error" message={requestError} /> : null}
 
       <Button
         title="🔍 Buscar disponibilidad"
@@ -339,11 +366,12 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
       />
       {searchError ? <Banner variant="error" message={searchError} /> : null}
 
-      <View style={styles.fieldBlock}>
+      <View style={styles.fieldBlock} onLayout={handleDescriptionLayout}>
         <TextField
           label="Descripción"
           value={description}
           onChangeText={(text) => setDescription(text.slice(0, DESCRIPTION_MAX_LENGTH))}
+          onFocus={handleDescriptionFocus}
           placeholder="Describí brevemente el motivo de la cita"
           multiline
           maxLength={DESCRIPTION_MAX_LENGTH}
@@ -352,10 +380,6 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
           {description.length}/{DESCRIPTION_MAX_LENGTH}
         </Text>
       </View>
-
-      {requestError ? <Banner variant="error" message={requestError} /> : null}
-
-      <Button title="Solicitar" onPress={() => void handleSolicitar()} loading={requesting} disabled={!canSubmit} />
 
       <Text style={styles.sectionTitle}>Mis citas</Text>
 
@@ -404,11 +428,14 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
           </Card>
         ))
       )}
-    </View>
+    </ScrollView>
   )
 }
 
 const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+  },
   container: {
     padding: spacing[4],
     gap: spacing[3],
@@ -427,28 +454,42 @@ const styles = StyleSheet.create({
     fontWeight: typography.weight.medium as '500',
     color: colors.gray[700],
   },
+  dateTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: spacing[2],
+  },
+  dateFieldWrap: {
+    flex: 2,
+    gap: spacing[1],
+  },
   dateButton: {
     borderWidth: 1,
     borderColor: colors.gray[300],
     borderRadius: radius.md,
-    paddingHorizontal: spacing[3],
+    paddingHorizontal: spacing[2],
     paddingVertical: spacing[2],
-    alignSelf: 'flex-start',
+    alignItems: 'center',
   },
   dateButtonText: {
-    fontSize: typography.size.base,
+    fontSize: typography.size.sm,
     color: colors.gray[900],
-  },
-  timeFieldsRow: {
-    flexDirection: 'row',
-    gap: spacing[2],
   },
   timeFieldWrap: {
     flex: 1,
+    minWidth: 56,
   },
   meridiemRow: {
     flexDirection: 'row',
-    gap: spacing[2],
+    gap: spacing[1],
+  },
+  clockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[3],
+  },
+  solicitarButton: {
+    flex: 1,
   },
   counter: {
     fontSize: typography.size.xs,

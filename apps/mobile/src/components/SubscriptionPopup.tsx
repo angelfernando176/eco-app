@@ -187,18 +187,7 @@ export function SubscriptionPopup({ open, ownerId, onClose, onRequested }: Subsc
             {loading ? <ActivityIndicator color={colors.brand[600]} /> : null}
             {loadError ? <Banner variant="error" message={loadError} /> : null}
 
-            {!loading && !loadError ? (
-              <View>
-                <Text style={styles.sectionTitle}>Precios</Text>
-                {prices.map((price) => (
-                  <Text key={price.periodoMeses} style={styles.priceLine}>
-                    {periodLabel(price.periodoMeses)}: ${effectiveSubscriptionPrice(price)}
-                  </Text>
-                ))}
-              </View>
-            ) : null}
-
-            <Text style={styles.sectionTitle}>Duración</Text>
+            <Text style={styles.sectionTitle}>periodo - costo</Text>
             <View style={styles.chipRow}>
               {prices.map((price) => (
                 <Chip
@@ -258,10 +247,6 @@ const styles = StyleSheet.create({
     fontSize: typography.size.base,
     fontWeight: typography.weight.semibold as '600',
     color: colors.gray[900],
-  },
-  priceLine: {
-    fontSize: typography.size.sm,
-    color: colors.gray[700],
   },
   chipRow: {
     flexDirection: 'row',

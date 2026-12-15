@@ -123,23 +123,13 @@ export default function SubscriptionReviewPopup({ open, onClose }: SubscriptionR
             <p>Vigencia: {formatDateTime(summary.expiresAt)}</p>
 
             <p>¿Desea renovar su suscripción?</p>
-            <div>
-              <p>Puede solicitar la renovación de la suscripción por 1 mes, 6 meses o un año, por tan solo:</p>
-              <ul>
-                {prices.map((price) => (
-                  <li key={price.periodoMeses}>
-                    {periodLabel(price.periodoMeses)}: ${effectiveSubscriptionPrice(price)}
-                  </li>
-                ))}
-              </ul>
-            </div>
 
             <form className="stack" onSubmit={handleSubmit}>
               <p>Cargue el comprobante de depósito o comprobante de transferencia y de clic en el botón "Enviar solicitud"</p>
 
               <Field
                 as="select"
-                label="Indique el tiempo de suscripción"
+                label="periodo - costo"
                 value={months}
                 disabled={submitting}
                 onChange={(e) => setMonths(e.target.value ? (Number(e.target.value) as SubscriptionDurationMonths) : '')}

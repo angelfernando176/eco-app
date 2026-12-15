@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Linking, StyleSheet, Text, View } from 'react-native'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
-import { buildGoogleMapsUrls } from '../../services/businessDetailLogic'
 import type { BusinessResult } from '../../services/businessSearchLogic'
 import { listBusinessHours, type BusinessHoursEntry, type DayType } from '../../services/mobileConfigApi'
 import { colors, spacing, typography } from '../../theme'
@@ -25,7 +24,6 @@ function formatHours(entry: BusinessHoursEntry | undefined): string {
 }
 
 export function ContactTab({ business }: ContactTabProps) {
-  const { searchUrl } = buildGoogleMapsUrls(business.latitude, business.longitude, business.tradeName)
   const [hours, setHours] = useState<BusinessHoursEntry[]>([])
 
   useEffect(() => {
@@ -48,10 +46,6 @@ export function ContactTab({ business }: ContactTabProps) {
 
   function handleEmail() {
     void Linking.openURL(`mailto:${business.representativeEmail}`)
-  }
-
-  function handleOpenMaps() {
-    void Linking.openURL(searchUrl)
   }
 
   return (
@@ -81,7 +75,6 @@ export function ContactTab({ business }: ContactTabProps) {
       <View style={styles.actions}>
         <Button title="Llamar" onPress={handleCall} />
         <Button title="Enviar correo" variant="secondary" onPress={handleEmail} />
-        <Button title="Abrir en Google Maps" variant="ghost" onPress={handleOpenMaps} />
       </View>
     </View>
   )

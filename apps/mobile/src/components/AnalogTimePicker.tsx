@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { PanResponder, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native'
+import { Keyboard, PanResponder, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native'
 import { colors, radius, typography } from '../theme'
 
 export type ClockMode = 'hour' | 'minute'
@@ -46,16 +46,21 @@ export function AnalogTimePicker({ hour12, minute, mode, onHourChange, onMinuteC
       if (h === 0) h = 12
       onHourChange(h)
     } else {
-      const m = Math.round(angle / 6) % 60
+      const m = (Math.round(angle / 90) % 4) * 15
       onMinuteChange(m)
     }
+  }
+
+  function handleTouch(evt: GestureResponderEvent) {
+    Keyboard.dismiss()
+    applyAngle(evt)
   }
 
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: applyAngle,
+      onPanResponderGrant: handleTouch,
       onPanResponderMove: applyAngle,
     })
   ).current

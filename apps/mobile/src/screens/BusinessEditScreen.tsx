@@ -680,14 +680,8 @@ function ConfigTab({ businessId, ownerId }: ConfigTabProps) {
 
   const [durationOptions, setDurationOptions] = useState<AppointmentDurationOption[]>([])
   const [durationMinutes, setDurationMinutes] = useState(30)
-  const [durationSaving, setDurationSaving] = useState(false)
-  const [durationError, setDurationError] = useState<string | null>(null)
-  const [durationSuccess, setDurationSuccess] = useState<string | null>(null)
 
   const [operatorCountInput, setOperatorCountInput] = useState('1')
-  const [operatorSaving, setOperatorSaving] = useState(false)
-  const [operatorError, setOperatorError] = useState<string | null>(null)
-  const [operatorSuccess, setOperatorSuccess] = useState<string | null>(null)
 
   const [hours, setHours] = useState<Record<DayType, DayHoursState>>({
     weekday: defaultDayState(),
@@ -695,9 +689,10 @@ function ConfigTab({ businessId, ownerId }: ConfigTabProps) {
     sunday: defaultDayState(),
     holiday: defaultDayState(),
   })
-  const [hoursSaving, setHoursSaving] = useState(false)
-  const [hoursError, setHoursError] = useState<string | null>(null)
-  const [hoursSuccess, setHoursSuccess] = useState<string | null>(null)
+
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saveSuccess, setSaveSuccess] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -743,44 +738,18 @@ function ConfigTab({ businessId, ownerId }: ConfigTabProps) {
   }
 
   async function handleSaveDuration() {
-    setDurationError(null)
-    setDurationSuccess(null)
-    setDurationSaving(true)
-    try {
-      await setAppointmentDurationMinutes(businessId, ownerId, durationMinutes)
-      setDurationSuccess('Duración de la cita actualizada.')
-    } catch (err) {
-      setDurationError(err instanceof Error ? err.message : 'No se pudo guardar la duración de la cita.')
-    } finally {
-      setDurationSaving(false)
-    }
+    await setAppointmentDurationMinutes(businessId, ownerId, durationMinutes)
   }
 
   async function handleSaveOperators() {
-    setOperatorError(null)
-    setOperatorSuccess(null)
-
     const count = Number(operatorCountInput)
     if (!Number.isInteger(count) || count < 1 || count > 50) {
-      setOperatorError('Ingresá un número entero entre 1 y 50.')
-      return
+      throw new Error('Ingresá un número entero entre 1 y 50.')
     }
-
-    setOperatorSaving(true)
-    try {
-      await setOperatorCount(businessId, ownerId, count)
-      setOperatorSuccess('Cantidad de operarios actualizada.')
-    } catch (err) {
-      setOperatorError(err instanceof Error ? err.message : 'No se pudo guardar la cantidad de operarios.')
-    } finally {
-      setOperatorSaving(false)
-    }
+    await setOperatorCount(businessId, ownerId, count)
   }
 
   async function handleSaveHours() {
-    setHoursError(null)
-    setHoursSuccess(null)
-
     const payload: BusinessHoursEntry[] = []
     for (const dayType of DAY_TYPES) {
       const day = hours[dayType]
@@ -789,24 +758,35 @@ function ConfigTab({ businessId, ownerId }: ConfigTabProps) {
         continue
       }
       if (!TIME_PATTERN.test(day.startTime) || !TIME_PATTERN.test(day.endTime)) {
-        setHoursError(`Ingresá la hora de ${DAY_LABELS[dayType]} en formato HH:MM, o marcalo como cerrado.`)
-        return
+        throw new Error(`Ingresá la hora de ${DAY_LABELS[dayType]} en formato HH:MM, o marcalo como cerrado.`)
       }
       if (day.startTime >= day.endTime) {
-        setHoursError(`En ${DAY_LABELS[dayType]}, la hora de inicio debe ser anterior a la de fin.`)
-        return
+        throw new Error(`En ${DAY_LABELS[dayType]}, la hora de inicio debe ser anterior a la de fin.`)
       }
       payload.push({ dayType, startTime: day.startTime, endTime: day.endTime })
     }
+    await saveBusinessHours(businessId, ownerId, payload)
+  }
 
-    setHoursSaving(true)
-    try {
-      await saveBusinessHours(businessId, ownerId, payload)
-      setHoursSuccess('Horario de atención actualizado.')
-    } catch (err) {
-      setHoursError(err instanceof Error ? err.message : 'No se pudo guardar el horario.')
-    } finally {
-      setHoursSaving(false)
+  async function handleSaveAll() {
+    setSaveError(null)
+    setSaveSuccess(null)
+    setSaving(true)
+
+    const errors: string[] = []
+    for (const save of [handleSaveDuration, handleSaveOperators, handleSaveHours]) {
+      try {
+        await save()
+      } catch (err) {
+        errors.push(err instanceof Error ? err.message : 'No se pudo guardar la configuración.')
+      }
+    }
+
+    setSaving(false)
+    if (errors.length > 0) {
+      setSaveError(errors.join(' '))
+    } else {
+      setSaveSuccess('Configuración guardada.')
     }
   }
 
@@ -839,9 +819,6 @@ function ConfigTab({ businessId, ownerId }: ConfigTabProps) {
           />
         ))}
       </View>
-      <Button title="Guardar" onPress={() => void handleSaveDuration()} loading={durationSaving} />
-      {durationError ? <Banner variant="error" message={durationError} /> : null}
-      {durationSuccess ? <Banner variant="info" message={durationSuccess} /> : null}
 
       <Text style={styles.configSectionTitle}>Operarios</Text>
       <TextField
@@ -850,9 +827,6 @@ function ConfigTab({ businessId, ownerId }: ConfigTabProps) {
         onChangeText={setOperatorCountInput}
         keyboardType="numeric"
       />
-      <Button title="Guardar" onPress={() => void handleSaveOperators()} loading={operatorSaving} />
-      {operatorError ? <Banner variant="error" message={operatorError} /> : null}
-      {operatorSuccess ? <Banner variant="info" message={operatorSuccess} /> : null}
 
       <Text style={styles.configSectionTitle}>Horario de atención</Text>
       {DAY_TYPES.map((dayType) => (
@@ -879,9 +853,9 @@ function ConfigTab({ businessId, ownerId }: ConfigTabProps) {
           ) : null}
         </View>
       ))}
-      <Button title="Guardar horarios" onPress={() => void handleSaveHours()} loading={hoursSaving} />
-      {hoursError ? <Banner variant="error" message={hoursError} /> : null}
-      {hoursSuccess ? <Banner variant="info" message={hoursSuccess} /> : null}
+      <Button title="Guardar" onPress={() => void handleSaveAll()} loading={saving} />
+      {saveError ? <Banner variant="error" message={saveError} /> : null}
+      {saveSuccess ? <Banner variant="info" message={saveSuccess} /> : null}
     </View>
   )
 }

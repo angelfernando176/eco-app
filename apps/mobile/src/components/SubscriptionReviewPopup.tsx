@@ -197,21 +197,13 @@ export function SubscriptionReviewPopup({ open, ownerId, onClose, onRequested }:
                 <Text style={styles.paragraph}>Vigencia: {formatDateTime(summary.expiresAt)}</Text>
 
                 <Text style={styles.sectionTitle}>¿Desea renovar su suscripción?</Text>
-                <Text style={styles.paragraph}>
-                  Puede solicitar la renovación de la suscripción por 1 mes, 6 meses o un año, por tan solo:
-                </Text>
-                {prices.map((price) => (
-                  <Text key={price.periodoMeses} style={styles.priceLine}>
-                    {periodLabel(price.periodoMeses)}: ${effectiveSubscriptionPrice(price)}
-                  </Text>
-                ))}
 
                 <Text style={styles.paragraph}>
                   Cargue el comprobante de depósito o comprobante de transferencia y de clic en el botón "Enviar
                   solicitud"
                 </Text>
 
-                <Text style={styles.sectionTitle}>Indique el tiempo de suscripción</Text>
+                <Text style={styles.sectionTitle}>periodo - costo</Text>
                 <View style={styles.chipRow}>
                   {prices.map((price) => (
                     <Chip
@@ -274,10 +266,6 @@ const styles = StyleSheet.create({
     fontSize: typography.size.base,
     fontWeight: typography.weight.semibold as '600',
     color: colors.gray[900],
-  },
-  priceLine: {
-    fontSize: typography.size.sm,
-    color: colors.gray[700],
   },
   chipRow: {
     flexDirection: 'row',
