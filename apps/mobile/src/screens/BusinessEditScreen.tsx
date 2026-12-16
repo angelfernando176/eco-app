@@ -44,6 +44,12 @@ import {
   rescheduleAppointment,
   type BusinessAppointment,
 } from '../services/mobileAppointmentsApi'
+import {
+  createPromotion,
+  listPromotionsForBusiness,
+  setPromotionStatus,
+  type BusinessPromotion,
+} from '../services/mobilePromotionsApi'
 import { mapUploadErrorToSpanish, validateProductName, validateSkillName } from '../services/mobileContentLogic'
 import { obtenerPlanLimitsLocal, syncPlanLimits } from '../services/planLimitsSync'
 import { commonStyles } from '../styles/common'
@@ -69,7 +75,7 @@ interface LoadedBusiness {
   productPrice: number
 }
 
-type TabKey = 'skills' | 'productos' | 'videos' | 'config' | 'citas'
+type TabKey = 'skills' | 'productos' | 'promociones' | 'videos' | 'config' | 'citas'
 
 /** Maps the screen's access role to the plan_limits row key ('none' tiene los mismos límites que "free"). */
 function planKeyFor(role: 'none' | 'subscribed' | 'admin'): 'free' | 'subscribed' | 'admin' {
@@ -79,6 +85,7 @@ function planKeyFor(role: 'none' | 'subscribed' | 'admin'): 'free' | 'subscribed
 const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
   { key: 'skills', label: 'Skills' },
   { key: 'productos', label: 'Productos' },
+  { key: 'promociones', label: 'Promociones' },
   { key: 'videos', label: 'Videos' },
   { key: 'config', label: 'Configuración' },
   { key: 'citas', label: 'Citas' },
@@ -326,6 +333,12 @@ export function BusinessEditScreen({ businessId, role, ownerId, onSaved }: Busin
           {visitedTabs.has('productos') ? (
             <View style={hiddenStyle(activeTab !== 'productos')}>
               <ProductsTab businessId={detail.id} ownerId={detail.ownerId} planKey={planKeyFor(role)} />
+            </View>
+          ) : null}
+
+          {visitedTabs.has('promociones') ? (
+            <View style={hiddenStyle(activeTab !== 'promociones')}>
+              <PromotionsTab businessId={detail.id} ownerId={detail.ownerId} planKey={planKeyFor(role)} />
             </View>
           ) : null}
 
@@ -595,6 +608,237 @@ function ProductsTab({ businessId, ownerId, planKey }: ProductsTabProps) {
       {atLimit ? (
         <Text style={styles.limitHint}>Alcanzaste el límite de productos/servicios de tu plan. Eliminá uno para agregar otro.</Text>
       ) : null}
+    </View>
+  )
+}
+
+interface PromotionsTabProps {
+  businessId: string
+  ownerId: string
+  planKey: 'free' | 'subscribed' | 'admin'
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+function toDateIso(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+}
+
+function toTimeIso(date: Date): string {
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+}
+
+function formatDateTimeDisplay(iso: string): string {
+  const date = new Date(iso)
+  return `${toDateIso(date)} ${toTimeIso(date)}`
+}
+
+function PromotionsTab({ businessId, ownerId, planKey }: PromotionsTabProps) {
+  const canDeactivate = planKey !== 'free'
+
+  const [status, setStatus] = useState<SectionStatus>('loading')
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [promotions, setPromotions] = useState<BusinessPromotion[]>([])
+  const [products, setProducts] = useState<CatalogProduct[]>([])
+
+  const [productId, setProductId] = useState<string | null>(null)
+  const [startDate, setStartDate] = useState(() => new Date())
+  const [endDate, setEndDate] = useState(() => new Date())
+  const [startTime, setStartTime] = useState(() => new Date())
+  const [endTime, setEndTime] = useState(() => new Date())
+  const [datePickerOpen, setDatePickerOpen] = useState<'start' | 'end' | null>(null)
+  const [timePickerOpen, setTimePickerOpen] = useState<'start' | 'end' | null>(null)
+  const [description, setDescription] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [statusBusyId, setStatusBusyId] = useState<string | null>(null)
+
+  async function load() {
+    setStatus('loading')
+    setErrorMessage(null)
+    try {
+      const [foundPromotions, foundProducts] = await Promise.all([
+        listPromotionsForBusiness(businessId, ownerId),
+        fetchProducts(businessId),
+      ])
+      setPromotions(foundPromotions)
+      setProducts(foundProducts)
+      setProductId((current) => current ?? foundProducts[0]?.id ?? null)
+      setStatus(foundPromotions.length > 0 ? 'loaded' : 'empty')
+    } catch (err) {
+      setStatus('error')
+      setErrorMessage(err instanceof Error ? err.message : 'No se pudieron cargar las promociones.')
+    }
+  }
+
+  useEffect(() => {
+    void load()
+  }, [businessId])
+
+  async function handleCreate() {
+    if (!productId) {
+      setActionError('Creá un producto/servicio antes de armar una promoción.')
+      return
+    }
+    const trimmedDescription = description.trim()
+    if (trimmedDescription.length === 0 || trimmedDescription.length > 100) {
+      setActionError('Ingresá una descripción de hasta 100 caracteres.')
+      return
+    }
+
+    setCreating(true)
+    setActionError(null)
+    try {
+      await createPromotion({
+        businessId,
+        ownerId,
+        productId,
+        startDate: toDateIso(startDate),
+        endDate: toDateIso(endDate),
+        startTime: toTimeIso(startTime),
+        endTime: toTimeIso(endTime),
+        description: trimmedDescription,
+      })
+      setDescription('')
+      await load()
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'No se pudo crear la promoción.')
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  async function applyStatusChange(promotion: BusinessPromotion, active: boolean) {
+    setActionError(null)
+    setStatusBusyId(promotion.id)
+    try {
+      await setPromotionStatus(promotion.id, ownerId, active)
+      await load()
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'No se pudo actualizar la promoción.')
+    } finally {
+      setStatusBusyId(null)
+    }
+  }
+
+  function handleActivatePress(promotion: BusinessPromotion) {
+    if (canDeactivate) {
+      void applyStatusChange(promotion, true)
+      return
+    }
+    Alert.alert(
+      'Activar promoción',
+      'No se va a poder desactivar ni editar manualmente: se desactiva sola cuando termine el período indicado.\n\n' +
+        'Con una suscripción activa podés poner promociones a todos tus productos, actualizarlas y desactivarlas cuando quieras.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Activar de todos modos', onPress: () => void applyStatusChange(promotion, true) },
+      ]
+    )
+  }
+
+  if (status === 'loading' || status === 'error') {
+    return (
+      <View style={styles.tabContentInner}>
+        <SectionState loading={status === 'loading'} errorMessage={status === 'error' ? errorMessage : null} onRetry={load} emptyMessage={null} />
+      </View>
+    )
+  }
+
+  return (
+    <View style={styles.tabContentInner}>
+      {actionError ? <Banner variant="error" message={actionError} /> : null}
+
+      {products.length === 0 ? (
+        <Banner variant="info" message="Creá un producto/servicio en la pestaña Productos antes de armar una promoción." />
+      ) : (
+        <>
+          <Text style={styles.configSectionTitle}>Nueva promoción</Text>
+          <View style={styles.configDayTimes}>
+            {products.map((product) => (
+              <Chip key={product.id} label={product.name} selected={productId === product.id} onPress={() => setProductId(product.id)} />
+            ))}
+          </View>
+
+          <Text style={styles.configDayLabel}>Fecha de inicio</Text>
+          <Button title={toDateIso(startDate)} variant="secondary" onPress={() => setDatePickerOpen('start')} />
+          <Text style={styles.configDayLabel}>Fecha de fin</Text>
+          <Button title={toDateIso(endDate)} variant="secondary" onPress={() => setDatePickerOpen('end')} />
+          <Text style={styles.configDayLabel}>Hora de inicio</Text>
+          <Button title={toTimeIso(startTime)} variant="secondary" onPress={() => setTimePickerOpen('start')} />
+          <Text style={styles.configDayLabel}>Hora de fin</Text>
+          <Button title={toTimeIso(endTime)} variant="secondary" onPress={() => setTimePickerOpen('end')} />
+
+          {datePickerOpen ? (
+            <DateTimePicker
+              value={datePickerOpen === 'start' ? startDate : endDate}
+              mode="date"
+              onChange={(_event, selected) => {
+                setDatePickerOpen(null)
+                if (!selected) return
+                if (datePickerOpen === 'start') setStartDate(selected)
+                else setEndDate(selected)
+              }}
+            />
+          ) : null}
+          {timePickerOpen ? (
+            <DateTimePicker
+              value={timePickerOpen === 'start' ? startTime : endTime}
+              mode="time"
+              onChange={(_event, selected) => {
+                setTimePickerOpen(null)
+                if (!selected) return
+                if (timePickerOpen === 'start') setStartTime(selected)
+                else setEndTime(selected)
+              }}
+            />
+          ) : null}
+
+          <TextField
+            label="Descripción (palabras clave, máx. 100 caracteres)"
+            value={description}
+            onChangeText={(text) => setDescription(text.slice(0, 100))}
+            placeholder="Ej: 2x1 zapatillas running talla 38-42"
+            multiline
+          />
+          <Button title="Crear promoción" onPress={() => void handleCreate()} loading={creating} />
+        </>
+      )}
+
+      <Text style={styles.configSectionTitle}>Mis promociones</Text>
+      {promotions.length === 0 ? (
+        <Text style={styles.limitHint}>Todavía no creaste ninguna promoción.</Text>
+      ) : (
+        promotions.map((promotion) => {
+          const busy = statusBusyId === promotion.id
+          return (
+            <View key={promotion.id} style={styles.configDayRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.configDayLabel}>
+                  {promotion.productName} — {promotion.status === 'active' ? 'Activa' : 'Inactiva'}
+                </Text>
+                <Text style={styles.limitHint}>Código {promotion.externalCode}</Text>
+                <Text style={styles.limitHint}>
+                  {formatDateTimeDisplay(promotion.startAt)} a {formatDateTimeDisplay(promotion.endAt)}
+                </Text>
+              </View>
+              {promotion.status === 'inactive' ? (
+                <Button title="Activar" onPress={() => handleActivatePress(promotion)} loading={busy} />
+              ) : (
+                <Button
+                  title="Desactivar"
+                  variant="secondary"
+                  onPress={() => void applyStatusChange(promotion, false)}
+                  loading={busy}
+                  disabled={!canDeactivate}
+                />
+              )}
+            </View>
+          )
+        })
+      )}
     </View>
   )
 }

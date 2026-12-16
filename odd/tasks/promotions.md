@@ -89,8 +89,15 @@ negocio tiene suscripción activa (mismo patrón ya usado en Skills/Negocios).
       diálogo de S3 para negocios sin suscripción. `tsc --noEmit` en @eco/web
       limpio. Pendiente, no implementado aún: editar una promoción ya creada
       (mencionado solo como beneficio de suscripción, sin flujo descrito).
-- [ ] T3 (S1-S5) — Móvil (dueño): misma gestión que T2 dentro de
-      `BusinessEditScreen.tsx`.
+- [x] T3 (S1-S5) — Móvil (dueño): misma gestión que T2 dentro de
+      `BusinessEditScreen.tsx` (nueva pestaña `PromotionsTab`, Chips para elegir
+      producto, `DateTimePicker` para fecha/hora, `Alert.alert` con el mensaje de
+      S3 al activar sin suscripción). `tsc --noEmit` en @eco/mobile limpio.
+      Pendiente, no implementado: subir imagen de promoción desde móvil (el
+      upload de medios móvil pasa por el edge function
+      `eco-mobile-media-upload`, que solo soporta `kind: 'photo'|'video'`;
+      extenderlo a promociones queda para un paso aparte. Por ahora se puede
+      cargar la imagen desde la pestaña web ya construida en T2).
 - [ ] T4 (S6) — Móvil: fila de 3 botones en `SearchScreen.tsx` (textos/iconos de
       S6, tercer botón nuevo).
 - [ ] T5 (S7-S9) — Móvil: pantalla de feed de promociones (buscador + paneles
