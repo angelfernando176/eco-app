@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Business, User } from '@eco/shared'
 import { Alert, Button, PageHeader, Tabs, type TabItem } from '../../ui'
+import AppointmentsTab from '../appointments/AppointmentsTab'
 import MenuTab from '../catalog/MenuTab'
 import RatingsTab from '../catalog/RatingsTab'
 import SkillsTab from '../catalog/SkillsTab'
@@ -89,6 +90,12 @@ export default function BusinessDetailPage({
       disabledHint: isCreate ? CREATE_FIRST_HINT : undefined,
     },
     {
+      id: 'appointments',
+      label: 'Citas',
+      disabled: isCreate,
+      disabledHint: isCreate ? CREATE_FIRST_HINT : undefined,
+    },
+    {
       id: 'skills',
       label: 'Skills',
       disabled: isCreate,
@@ -152,6 +159,9 @@ export default function BusinessDetailPage({
           )}
           {activeTab === 'promotions' && business && (
             <PromotionsTab business={business} plan={plan} isAdmin={isAdmin} hasActiveSubscription={hasActiveSubscription} />
+          )}
+          {activeTab === 'appointments' && business && (
+            <AppointmentsTab business={business} plan={plan} isAdmin={isAdmin} hasActiveSubscription={hasActiveSubscription} />
           )}
           {activeTab === 'skills' && business && (
             <SkillsTab business={business} plan={plan} isAdmin={isAdmin} hasActiveSubscription={hasActiveSubscription} />
