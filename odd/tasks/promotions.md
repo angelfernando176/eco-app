@@ -79,7 +79,7 @@ negocio tiene suscripción activa (mismo patrón ya usado en Skills/Negocios).
 
 ## Tasks
 
-- [ ] T1 (S1, S13-S14) — Migración: tabla `promotions` (liga `businesses`+`products`),
+- [x] T1 (S1, S13-S14) — Migración: tabla `promotions` (liga `businesses`+`products`),
       `promotion_reactions` (liga `promotions`+usuario móvil, con `id_promocion`),
       generador de código, RPCs de crear/listar/activar/desactivar con el gating
       de suscripción de S3-S5.
@@ -113,3 +113,11 @@ negocio tiene suscripción activa (mismo patrón ya usado en Skills/Negocios).
   único cambio de esquema coherente (tablas+RPCs+storage de la misma
   migración). Desplegado a producción con autorización explícita del usuario
   (`supabase db push --remote --yes`), confirmado `upToDate: true` después.
+- L5 (agente): hueco encontrado al preparar T2 — el gating de activar/
+  desactivar (S2-S5) solo estaba validado dentro de `set_promotion_status_mobile`;
+  la web actualiza `ECO.promotions` directo por RLS (igual que products/videos)
+  y podía saltarse la regla. Corregido en `0025_promotions_status_trigger.sql`:
+  trigger `before update of status` en la tabla, única fuente de verdad para
+  cualquier camino de escritura; `set_promotion_status_mobile` simplificado
+  (solo valida pertenencia, el trigger decide el resto). Desplegado a
+  producción con autorización explícita del usuario, confirmado `upToDate: true`.
