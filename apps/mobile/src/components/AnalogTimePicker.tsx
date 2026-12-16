@@ -4,6 +4,11 @@ import { colors, radius, typography } from '../theme'
 
 export type ClockMode = 'hour' | 'minute'
 export type SlotAvailability = 'free' | 'taken'
+export type HoursAvailability = 'within' | 'outside'
+
+/** Faint (outside business hours) vs. stronger (within business hours) ring base tint. */
+const HOURS_OUTSIDE_COLOR = '#F7F7F7'
+const HOURS_WITHIN_COLOR = '#D6D6D6'
 
 export interface AnalogTimePickerProps {
   /** 1-12 */
@@ -20,6 +25,13 @@ export interface AnalogTimePickerProps {
    */
   ringAvailability?: Partial<Record<number, SlotAvailability>>
   onSelectSlot?: (hour12: number, minute: number) => void
+  /**
+   * Keyed the same way as ringAvailability: a faint/stronger base tint showing which
+   * segments fall within the business's opening hours. Only applied where
+   * ringAvailability has no free/taken entry for that segment, so it never changes
+   * the colors produced by "Buscar disponibilidad".
+   */
+  hoursAvailability?: Partial<Record<number, HoursAvailability>>
 }
 
 const FACE_SIZE = 220
@@ -57,6 +69,12 @@ function segmentColor(state: SlotAvailability | undefined): string | undefined {
   return undefined
 }
 
+function hoursSegmentColor(state: HoursAvailability | undefined): string | undefined {
+  if (state === 'within') return HOURS_WITHIN_COLOR
+  if (state === 'outside') return HOURS_OUTSIDE_COLOR
+  return undefined
+}
+
 export function AnalogTimePicker({
   hour12,
   minute,
@@ -65,6 +83,7 @@ export function AnalogTimePicker({
   onMinuteChange,
   ringAvailability,
   onSelectSlot,
+  hoursAvailability,
 }: AnalogTimePickerProps) {
   const hasRing = ringAvailability !== undefined
   const size = hasRing ? CONTAINER_SIZE : FACE_SIZE
@@ -165,7 +184,7 @@ export function AnalogTimePicker({
       })}
 
       {ringSegments.map((segment) => {
-        const bg = segmentColor(ringAvailability?.[segment])
+        const bg = segmentColor(ringAvailability?.[segment]) ?? hoursSegmentColor(hoursAvailability?.[segment])
         const angleDeg = segment * RING_SEGMENT_DEGREES
         return (
           <View
