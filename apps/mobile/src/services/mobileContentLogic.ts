@@ -62,6 +62,9 @@ function extractErrorMessage(error: unknown): string {
  * error, or raw Error) to Spanish. Pure/sync: the caller is responsible for
  * extracting the response body from a FunctionsHttpError before calling this.
  */
+/** Shown as a popup (not an inline banner) when the free plan's 1-promotion limit is hit. */
+export const PROMOTION_LIMIT_MESSAGE = 'Activa ahora tu suscripción y crea mas promociones para tus productos'
+
 export function mapUploadErrorToSpanish(error: unknown): string {
   const message = extractErrorMessage(error)
 
@@ -71,6 +74,10 @@ export function mapUploadErrorToSpanish(error: unknown): string {
 
   if (message.includes('product limit exceeded')) {
     return 'Ya alcanzaste el máximo de productos/servicios para tu plan.'
+  }
+
+  if (message.includes('promotion limit exceeded')) {
+    return PROMOTION_LIMIT_MESSAGE
   }
 
   if (/network|fetch|timeout/i.test(message)) {

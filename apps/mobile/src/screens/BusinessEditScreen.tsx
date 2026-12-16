@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import * as ImagePicker from 'expo-image-picker'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import { AnalogTimePicker, type ClockMode } from '../components/AnalogTimePicker'
 import { Banner } from '../components/Banner'
@@ -48,12 +49,13 @@ import {
   createPromotion,
   listPromotionsForBusiness,
   setPromotionStatus,
+  uploadPromotionImage,
   type BusinessPromotion,
 } from '../services/mobilePromotionsApi'
-import { mapUploadErrorToSpanish, validateProductName, validateSkillName } from '../services/mobileContentLogic'
+import { mapUploadErrorToSpanish, validateProductName, validateSkillName, PROMOTION_LIMIT_MESSAGE } from '../services/mobileContentLogic'
 import { obtenerPlanLimitsLocal, syncPlanLimits } from '../services/planLimitsSync'
 import { commonStyles } from '../styles/common'
-import { colors, spacing, typography } from '../theme'
+import { colors, radius, spacing, typography } from '../theme'
 
 export interface BusinessEditScreenProps {
   businessId: string
@@ -635,6 +637,14 @@ function formatDateTimeDisplay(iso: string): string {
   return `${toDateIso(date)} ${toTimeIso(date)}`
 }
 
+function imagePromotionMimeType(asset: ImagePicker.ImagePickerAsset): string {
+  if (asset.mimeType) return asset.mimeType
+  const extension = asset.uri.split('.').pop()?.toLowerCase()
+  if (extension === 'png') return 'image/png'
+  if (extension === 'webp') return 'image/webp'
+  return 'image/jpeg'
+}
+
 function PromotionsTab({ businessId, ownerId, planKey }: PromotionsTabProps) {
   const canDeactivate = planKey !== 'free'
 
@@ -651,9 +661,23 @@ function PromotionsTab({ businessId, ownerId, planKey }: PromotionsTabProps) {
   const [datePickerOpen, setDatePickerOpen] = useState<'start' | 'end' | null>(null)
   const [timePickerOpen, setTimePickerOpen] = useState<'start' | 'end' | null>(null)
   const [description, setDescription] = useState('')
+  const [pickedImage, setPickedImage] = useState<{ uri: string; base64: string; mimeType: string } | null>(null)
   const [creating, setCreating] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null)
+
+  async function handlePickImage() {
+    const result = await ImagePicker.launchImageLibraryAsync({ base64: true, quality: 0.8 })
+    if (result.canceled || result.assets.length === 0) return
+
+    const picked = result.assets[0]
+    if (!picked.base64) {
+      setActionError('No se pudo leer la imagen seleccionada.')
+      return
+    }
+    setActionError(null)
+    setPickedImage({ uri: picked.uri, base64: picked.base64, mimeType: imagePromotionMimeType(picked) })
+  }
 
   async function load() {
     setStatus('loading')
@@ -691,6 +715,16 @@ function PromotionsTab({ businessId, ownerId, planKey }: PromotionsTabProps) {
     setCreating(true)
     setActionError(null)
     try {
+      let imagePath: string | null = null
+      if (pickedImage) {
+        imagePath = await uploadPromotionImage({
+          ownerId,
+          businessId,
+          productId,
+          fileBase64: pickedImage.base64,
+          mimeType: pickedImage.mimeType,
+        })
+      }
       await createPromotion({
         businessId,
         ownerId,
@@ -700,11 +734,18 @@ function PromotionsTab({ businessId, ownerId, planKey }: PromotionsTabProps) {
         startTime: toTimeIso(startTime),
         endTime: toTimeIso(endTime),
         description: trimmedDescription,
+        imagePath,
       })
       setDescription('')
+      setPickedImage(null)
       await load()
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'No se pudo crear la promoción.')
+      const message = err instanceof Error ? err.message : 'No se pudo crear la promoción.'
+      if (message === PROMOTION_LIMIT_MESSAGE) {
+        Alert.alert('Promociones', message)
+      } else {
+        setActionError(message)
+      }
     } finally {
       setCreating(false)
     }
@@ -762,14 +803,26 @@ function PromotionsTab({ businessId, ownerId, planKey }: PromotionsTabProps) {
             ))}
           </View>
 
-          <Text style={styles.configDayLabel}>Fecha de inicio</Text>
-          <Button title={toDateIso(startDate)} variant="secondary" onPress={() => setDatePickerOpen('start')} />
-          <Text style={styles.configDayLabel}>Fecha de fin</Text>
-          <Button title={toDateIso(endDate)} variant="secondary" onPress={() => setDatePickerOpen('end')} />
-          <Text style={styles.configDayLabel}>Hora de inicio</Text>
-          <Button title={toTimeIso(startTime)} variant="secondary" onPress={() => setTimePickerOpen('start')} />
-          <Text style={styles.configDayLabel}>Hora de fin</Text>
-          <Button title={toTimeIso(endTime)} variant="secondary" onPress={() => setTimePickerOpen('end')} />
+          <View style={styles.configDayTimes}>
+            <View style={styles.configDayTimeField}>
+              <Text style={styles.configDayLabel}>Fecha de inicio</Text>
+              <Button title={toDateIso(startDate)} variant="secondary" onPress={() => setDatePickerOpen('start')} />
+            </View>
+            <View style={styles.configDayTimeField}>
+              <Text style={styles.configDayLabel}>Hora de inicio</Text>
+              <Button title={toTimeIso(startTime)} variant="secondary" onPress={() => setTimePickerOpen('start')} />
+            </View>
+          </View>
+          <View style={styles.configDayTimes}>
+            <View style={styles.configDayTimeField}>
+              <Text style={styles.configDayLabel}>Fecha de fin</Text>
+              <Button title={toDateIso(endDate)} variant="secondary" onPress={() => setDatePickerOpen('end')} />
+            </View>
+            <View style={styles.configDayTimeField}>
+              <Text style={styles.configDayLabel}>Hora de fin</Text>
+              <Button title={toTimeIso(endTime)} variant="secondary" onPress={() => setTimePickerOpen('end')} />
+            </View>
+          </View>
 
           {datePickerOpen ? (
             <DateTimePicker
@@ -803,6 +856,17 @@ function PromotionsTab({ businessId, ownerId, planKey }: PromotionsTabProps) {
             placeholder="Ej: 2x1 zapatillas running talla 38-42"
             multiline
           />
+
+          <Text style={styles.configDayLabel}>Imagen de la promoción (opcional)</Text>
+          {pickedImage ? (
+            <View style={styles.configDayRow}>
+              <Image source={{ uri: pickedImage.uri }} style={styles.promotionImagePreview} resizeMode="cover" />
+              <Button title="Quitar imagen" variant="secondary" onPress={() => setPickedImage(null)} />
+            </View>
+          ) : (
+            <Button title="Agregar imagen" variant="secondary" onPress={() => void handlePickImage()} />
+          )}
+
           <Button title="Crear promoción" onPress={() => void handleCreate()} loading={creating} />
         </>
       )}
@@ -1335,6 +1399,16 @@ const styles = StyleSheet.create({
   configDayTimes: {
     flexDirection: 'row',
     gap: spacing[2],
+  },
+  configDayTimeField: {
+    flex: 1,
+    gap: spacing[1],
+  },
+  promotionImagePreview: {
+    width: 72,
+    height: 72,
+    borderRadius: radius.md,
+    backgroundColor: colors.gray[100],
   },
   centered: {
     flex: 1,

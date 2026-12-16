@@ -1,6 +1,9 @@
 // POST { ownerId, businessId, kind, productId?, description?, fileBase64, mimeType } — upload a
-// photo or video for a mobile-owned business, only with an active subscription.
-// DELETE { ownerId, kind, mediaId } — remove one.
+// photo or video for a mobile-owned business, only with an active subscription; or a promotion
+// image (kind: 'promotion'), available to every plan since a free-plan business can create one
+// promotion with an image (its own count limit is enforced by create_promotion_mobile's trigger,
+// not here) — it only uploads to Storage and returns the public URL, no DB row to insert.
+// DELETE { ownerId, kind, mediaId } — remove one (photo/video only).
 //
 // Called by the mobile app without an Auth JWT (the mobile owner has no Supabase Auth account),
 // so ownership is validated server-side with the service-role client by matching `ownerId`
@@ -13,9 +16,10 @@ import { json, HttpError, errorResponse } from '../_shared/http.ts'
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Must match the `eco-media` bucket's `allowed_mime_types` in 0004_catalog_limits_storage.sql.
-const ALLOWED_MIME_TYPES: Record<'photo' | 'video', readonly string[]> = {
+const ALLOWED_MIME_TYPES: Record<'photo' | 'video' | 'promotion', readonly string[]> = {
   photo: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
   video: ['video/mp4', 'video/webm', 'video/quicktime'],
+  promotion: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
 }
 
 const EXT_BY_MIME: Record<string, string> = {
@@ -36,7 +40,7 @@ const PUBLIC_URL_MARKER = '/object/public/eco-media/'
 interface UploadInput {
   ownerId: string
   businessId: string
-  kind: 'photo' | 'video'
+  kind: 'photo' | 'video' | 'promotion'
   productId: string
   description: string
   fileBase64: string
@@ -59,11 +63,18 @@ function parseKind(value: unknown): 'photo' | 'video' {
   return value
 }
 
+function parseUploadKind(value: unknown): 'photo' | 'video' | 'promotion' {
+  if (value !== 'photo' && value !== 'video' && value !== 'promotion') {
+    throw new HttpError(400, 'El tipo de contenido debe ser "photo", "video" o "promotion".')
+  }
+  return value
+}
+
 function parseUploadInput(body: unknown): UploadInput {
   if (typeof body !== 'object' || body === null) throw new HttpError(400, 'Cuerpo de la solicitud inválido.')
   const { ownerId, businessId, kind, productId, description, fileBase64, mimeType } = body as Record<string, unknown>
 
-  const parsedKind = parseKind(kind)
+  const parsedKind = parseUploadKind(kind)
   const parsedOwnerId = parseUuid(ownerId, 'El identificador del dueño no es válido.')
   const parsedBusinessId = parseUuid(businessId, 'El identificador del negocio no es válido.')
   const parsedProductId = parseUuid(productId, 'Producto inválido.')
@@ -144,14 +155,18 @@ async function handleUpload(req: Request): Promise<Response> {
   }
   if (business.status !== 'active') throw new HttpError(409, 'El negocio está dado de baja.')
 
-  const { data: subscription, error: subscriptionError } = await client
-    .from('subscriptions')
-    .select('id')
-    .eq('user_id', input.ownerId)
-    .eq('status', 'active')
-    .maybeSingle()
-  if (subscriptionError) throw new HttpError(500, 'No se pudo verificar la suscripción.')
-  if (!subscription) throw new HttpError(403, 'Se requiere una suscripción activa para gestionar fotos y videos.')
+  // Promotion images are allowed on every plan (free plan creation is capped at 1 promotion by
+  // create_promotion_mobile's own trigger, not by a subscription check here).
+  if (input.kind !== 'promotion') {
+    const { data: subscription, error: subscriptionError } = await client
+      .from('subscriptions')
+      .select('id')
+      .eq('user_id', input.ownerId)
+      .eq('status', 'active')
+      .maybeSingle()
+    if (subscriptionError) throw new HttpError(500, 'No se pudo verificar la suscripción.')
+    if (!subscription) throw new HttpError(403, 'Se requiere una suscripción activa para gestionar fotos y videos.')
+  }
 
   const { data: product, error: productError } = await client
     .from('products')
@@ -166,13 +181,19 @@ async function handleUpload(req: Request): Promise<Response> {
   if (bytes.length === 0) throw new HttpError(400, 'El archivo está vacío.')
   if (bytes.length > MAX_FILE_SIZE) throw new HttpError(400, 'El archivo supera el tamaño máximo permitido (50MB).')
 
-  const folder = input.kind === 'photo' ? 'products' : 'videos'
+  const folder = input.kind === 'photo' ? 'products' : input.kind === 'video' ? 'videos' : 'promotions'
   const path = `${folder}/${input.businessId}/${crypto.randomUUID()}.${EXT_BY_MIME[input.mimeType]}`
 
   const { error: uploadError } = await client.storage.from('eco-media').upload(path, bytes, { contentType: input.mimeType })
   if (uploadError) throw new HttpError(500, 'No se pudo subir el archivo.')
 
   const publicUrl = client.storage.from('eco-media').getPublicUrl(path).data.publicUrl
+
+  // Promotion images have no product_images/videos row to create: the promotion row itself
+  // (with its image_path) is created separately by create_promotion_mobile.
+  if (input.kind === 'promotion') {
+    return json(200, { url: publicUrl })
+  }
 
   try {
     if (input.kind === 'photo') {

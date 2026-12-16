@@ -1,6 +1,20 @@
+import { FunctionsHttpError } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { mapReadErrorToSpanish, mapUploadErrorToSpanish } from './mobileContentLogic'
 import type { PromotionFeedRow } from './promotionsFeedLogic'
+
+/** Extracts the edge function's own `{ error }` JSON message, if present. */
+async function extractEdgeFunctionError(error: unknown): Promise<string> {
+  if (error instanceof FunctionsHttpError) {
+    try {
+      const body = (await error.context.json()) as { error?: string }
+      if (body?.error) return body.error
+    } catch {
+      // Body wasn't JSON; fall through to the generic error.
+    }
+  }
+  return error instanceof Error ? error.message : String(error)
+}
 
 const NOT_CONFIGURED_MESSAGE = 'La app no está configurada para conectarse a Supabase.'
 
@@ -60,6 +74,7 @@ export interface CreatePromotionInput {
   startTime: string
   endTime: string
   description: string
+  imagePath?: string | null
 }
 
 export async function createPromotion(input: CreatePromotionInput): Promise<void> {
@@ -74,9 +89,41 @@ export async function createPromotion(input: CreatePromotionInput): Promise<void
     p_start_time: input.startTime,
     p_end_time: input.endTime,
     p_description: input.description,
-    p_image_path: null,
+    p_image_path: input.imagePath ?? null,
   })
   if (error) throw new Error(mapUploadErrorToSpanish(error))
+}
+
+export interface UploadPromotionImageInput {
+  ownerId: string
+  businessId: string
+  productId: string
+  fileBase64: string
+  mimeType: string
+}
+
+/** Uploads a promotion image to Storage via the shared media-upload edge function (no subscription required). */
+export async function uploadPromotionImage(input: UploadPromotionImageInput): Promise<string> {
+  if (!supabase) throw new Error(NOT_CONFIGURED_MESSAGE)
+
+  const { data, error } = await supabase.functions.invoke('eco-mobile-media-upload', {
+    method: 'POST',
+    body: {
+      ownerId: input.ownerId,
+      businessId: input.businessId,
+      productId: input.productId,
+      kind: 'promotion',
+      fileBase64: input.fileBase64,
+      mimeType: input.mimeType,
+    },
+  })
+
+  if (error) {
+    const extracted = await extractEdgeFunctionError(error)
+    throw new Error(mapUploadErrorToSpanish(new Error(extracted)))
+  }
+
+  return (data as { url: string }).url
 }
 
 interface PromotionFeedQueryRow {
