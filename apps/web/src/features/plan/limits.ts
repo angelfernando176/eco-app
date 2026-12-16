@@ -10,6 +10,9 @@ export interface PlanLimits {
   canManageImages: boolean
   canManageVideos: boolean
   canMarkPrimarySecondary: boolean
+  /** `null` means no cap (admin/suscrito): puede tener promociones activas en todos sus productos a la vez. */
+  maxActivePromotions: number | null
+  canDeactivatePromotions: boolean
 }
 
 const ADMIN_LIMITS: PlanLimits = {
@@ -22,6 +25,8 @@ const ADMIN_LIMITS: PlanLimits = {
   canManageImages: true,
   canManageVideos: true,
   canMarkPrimarySecondary: true,
+  maxActivePromotions: null,
+  canDeactivatePromotions: true,
 }
 
 const FREE_LIMITS: PlanLimits = {
@@ -34,6 +39,8 @@ const FREE_LIMITS: PlanLimits = {
   canManageImages: false,
   canManageVideos: false,
   canMarkPrimarySecondary: false,
+  maxActivePromotions: 1,
+  canDeactivatePromotions: false,
 }
 
 const SUBSCRIBED_LIMITS: PlanLimits = {
@@ -46,6 +53,8 @@ const SUBSCRIBED_LIMITS: PlanLimits = {
   canManageImages: true,
   canManageVideos: true,
   canMarkPrimarySecondary: false,
+  maxActivePromotions: null,
+  canDeactivatePromotions: true,
 }
 
 /** Fallback used only if `plan_limits` (Supabase) hasn't loaded yet or a plan key is missing there;

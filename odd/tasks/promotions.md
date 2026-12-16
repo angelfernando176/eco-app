@@ -83,9 +83,12 @@ negocio tiene suscripción activa (mismo patrón ya usado en Skills/Negocios).
       `promotion_reactions` (liga `promotions`+usuario móvil, con `id_promocion`),
       generador de código, RPCs de crear/listar/activar/desactivar con el gating
       de suscripción de S3-S5.
-- [ ] T2 (S1-S5) — Web: pestaña "Promociones" en `BusinessDetailPage`/`ConfigTab`
-      (o tab nueva), formulario de creación con selector de producto, tooltip
-      (reusar `ui/InfoTooltip.tsx`), activar/desactivar con el mensaje de S3.
+- [x] T2 (S1-S5) — Web: pestaña "Promociones" nueva en `BusinessDetailPage`
+      (`features/promotions/`), formulario de creación con selector de
+      producto, tooltip (`ui/InfoTooltip.tsx`) y activar/desactivar con el
+      diálogo de S3 para negocios sin suscripción. `tsc --noEmit` en @eco/web
+      limpio. Pendiente, no implementado aún: editar una promoción ya creada
+      (mencionado solo como beneficio de suscripción, sin flujo descrito).
 - [ ] T3 (S1-S5) — Móvil (dueño): misma gestión que T2 dentro de
       `BusinessEditScreen.tsx`.
 - [ ] T4 (S6) — Móvil: fila de 3 botones en `SearchScreen.tsx` (textos/iconos de
@@ -121,3 +124,11 @@ negocio tiene suscripción activa (mismo patrón ya usado en Skills/Negocios).
   cualquier camino de escritura; `set_promotion_status_mobile` simplificado
   (solo valida pertenencia, el trigger decide el resto). Desplegado a
   producción con autorización explícita del usuario, confirmado `upToDate: true`.
+- L6 (agente): T2 commiteado como `68d74df` en `feat/promotions` (493 líneas).
+  Slice acumulado de la rama: 1130 líneas en 3 commits desde `origin/main`,
+  por encima de la guía de ~400 — cada commit es una unidad revisable propia
+  (T1 esquema, fix de seguridad, T2 web); se evaluará dividir en PRs encadenados
+  al momento de publicar. `image_path` en la tabla guarda la URL pública (no
+  una ruta relativa), igual que `products.url`/`businesses.logo_url` —
+  inconsistencia de nombre de columna aceptada en vez de otra migración solo
+  para renombrarla.

@@ -1,5 +1,5 @@
 import { supabase } from '../../lib/supabase'
-import type { PlanLimits } from './limits'
+import { DEFAULT_PLAN_LIMITS, type PlanLimits } from './limits'
 
 function requireClient() {
   if (!supabase) throw new Error('Supabase no está configurado.')
@@ -23,8 +23,15 @@ interface PlanLimitsRow {
   can_mark_primary_secondary: boolean
 }
 
+/**
+ * `maxActivePromotions`/`canDeactivatePromotions` are not columns in `ECO.plan_limits` (fixed
+ * business rule enforced by a DB trigger, not an admin-tunable limit like the others): fall back
+ * to the hardcoded default for this plan so they're never `undefined` at runtime.
+ */
 function mapRow(row: PlanLimitsRow): PlanLimits {
+  const fallback = DEFAULT_PLAN_LIMITS[row.plan as keyof typeof DEFAULT_PLAN_LIMITS] ?? DEFAULT_PLAN_LIMITS.free
   return {
+    ...fallback,
     businesses: row.businesses,
     products: row.products,
     imagesPerProduct: row.images_per_product,

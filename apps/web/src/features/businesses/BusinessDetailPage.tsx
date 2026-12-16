@@ -7,6 +7,7 @@ import SkillsTab from '../catalog/SkillsTab'
 import VideosTab from '../catalog/VideosTab'
 import type { PlanLimits } from '../plan/limits'
 import { getPlanLimits } from '../plan/rules'
+import PromotionsTab from '../promotions/PromotionsTab'
 import { getBusiness } from './api'
 import BusinessForm from './BusinessForm'
 import ConfigTab from './ConfigTab'
@@ -82,6 +83,12 @@ export default function BusinessDetailPage({
       disabledHint: isCreate ? CREATE_FIRST_HINT : undefined,
     },
     {
+      id: 'promotions',
+      label: 'Promociones',
+      disabled: isCreate,
+      disabledHint: isCreate ? CREATE_FIRST_HINT : undefined,
+    },
+    {
       id: 'skills',
       label: 'Skills',
       disabled: isCreate,
@@ -142,6 +149,9 @@ export default function BusinessDetailPage({
           )}
           {activeTab === 'videos' && business && (
             <VideosTab business={business} plan={plan} isAdmin={isAdmin} hasActiveSubscription={hasActiveSubscription} />
+          )}
+          {activeTab === 'promotions' && business && (
+            <PromotionsTab business={business} plan={plan} isAdmin={isAdmin} hasActiveSubscription={hasActiveSubscription} />
           )}
           {activeTab === 'skills' && business && (
             <SkillsTab business={business} plan={plan} isAdmin={isAdmin} hasActiveSubscription={hasActiveSubscription} />

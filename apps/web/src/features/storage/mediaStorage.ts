@@ -1,6 +1,6 @@
 import { supabase } from '../../lib/supabase'
 
-export type MediaKind = 'logos' | 'products' | 'videos'
+export type MediaKind = 'logos' | 'products' | 'videos' | 'promotions'
 
 const BUCKET = 'eco-media'
 
