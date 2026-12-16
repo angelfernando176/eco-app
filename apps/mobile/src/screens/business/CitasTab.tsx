@@ -7,6 +7,8 @@ import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { Chip } from '../../components/Chip'
 import { TextField } from '../../components/TextField'
+import { obtenerIngreso, marcarIngresoSincronizado } from '../../db/ingreso'
+import { verifyAccount } from '../../services/accountAuth'
 import { scheduleAppointmentReminder } from '../../services/appointmentNotifications'
 import {
   acceptAppointmentChange,
@@ -122,6 +124,10 @@ interface CitasTabContentProps {
 }
 
 function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabContentProps) {
+  // Local working copy of the mobile user id: a session repaired mid-screen (see
+  // tryRepairMobileUserId) updates this without needing the parent screen to re-render.
+  const [userId, setUserId] = useState(mobileUserId)
+
   const [date, setDate] = useState(() => new Date())
   const [showDatePicker, setShowDatePicker] = useState(false)
   const [hour12, setHour12] = useState(9)
@@ -159,7 +165,7 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
     setLoadingList(true)
     setListError(null)
     try {
-      const found = await listMyAppointments(mobileUserId)
+      const found = await listMyAppointments(userId)
       setMyAppointments(found)
     } catch (err) {
       setListError(err instanceof Error ? err.message : 'No se pudieron cargar tus citas.')
@@ -170,7 +176,24 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
 
   useEffect(() => {
     void loadMyAppointments()
-  }, [mobileUserId])
+  }, [userId])
+
+  /**
+   * A stale `remote_user_id` cached locally (e.g. from before the
+   * eco-mobile-verify-account id-resolution fix) makes the backend reject it as
+   * "unknown or inactive user". Re-authenticates with the credentials already saved
+   * on first access and repairs the local cache, so the user never needs to find a
+   * manual "log out and back in" option. Returns the corrected id, or null when it
+   * cannot repair (no saved credentials, or the account truly isn't valid anymore).
+   */
+  async function tryRepairMobileUserId(): Promise<string | null> {
+    const ingreso = obtenerIngreso()
+    if (!ingreso?.email || !ingreso.password) return null
+    const result = await verifyAccount(ingreso.email, ingreso.password)
+    if (!result.ok) return null
+    marcarIngresoSincronizado(ingreso.id, result.userId)
+    return result.userId
+  }
 
   function handleHourTextChange(text: string) {
     const digits = text.replace(/[^0-9]/g, '').slice(0, 2)
@@ -256,7 +279,23 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
     try {
       const hour24 = to24Hour(hour12, meridiem)
       const startTime = `${pad2(hour24)}:${pad2(minute)}`
-      const appointment = await requestAppointment(businessId, mobileUserId, toDateIso(date), startTime, trimmed)
+      let effectiveUserId = userId
+      let appointment
+      try {
+        appointment = await requestAppointment(businessId, effectiveUserId, toDateIso(date), startTime, trimmed)
+      } catch (err) {
+        const message = err instanceof Error ? err.message : ''
+        if (!message.includes('unknown or inactive user')) throw err
+        const repairedUserId = await tryRepairMobileUserId()
+        if (!repairedUserId) {
+          throw new Error(
+            'Tu sesión está desactualizada y no se pudo renovar automáticamente. Cerrá sesión y volvé a ingresar con tu correo y clave.'
+          )
+        }
+        effectiveUserId = repairedUserId
+        setUserId(repairedUserId)
+        appointment = await requestAppointment(businessId, effectiveUserId, toDateIso(date), startTime, trimmed)
+      }
       Alert.alert('Cita confirmada', 'Cita confirmada. Te recordamos llegar 5 minutos antes.')
       await scheduleAppointmentReminder({
         appointmentId: appointment.id,
@@ -282,7 +321,7 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
         onPress: () => {
           void (async () => {
             try {
-              await deleteAppointment(appointmentId, mobileUserId)
+              await deleteAppointment(appointmentId, userId)
               await loadMyAppointments()
             } catch (err) {
               setListError(err instanceof Error ? err.message : 'No se pudo eliminar la cita.')
@@ -300,7 +339,7 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
         onPress: () => {
           void (async () => {
             try {
-              await acceptAppointmentChange(appointmentId, mobileUserId)
+              await acceptAppointmentChange(appointmentId, userId)
               await loadMyAppointments()
             } catch (err) {
               setListError(err instanceof Error ? err.message : 'No se pudo aceptar el cambio.')
@@ -314,7 +353,7 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
         onPress: () => {
           void (async () => {
             try {
-              await deleteAppointment(appointmentId, mobileUserId)
+              await deleteAppointment(appointmentId, userId)
               await loadMyAppointments()
             } catch (err) {
               setListError(err instanceof Error ? err.message : 'No se pudo eliminar la cita.')
@@ -505,7 +544,7 @@ const styles = StyleSheet.create({
     gap: spacing[2],
   },
   dateFieldWrap: {
-    width: 170,
+    width: 115,
     gap: spacing[1],
   },
   dateButton: {
