@@ -78,6 +78,15 @@ export function RateTab({ businessId, onSubmitted }: RateTabProps) {
 
   useEffect(() => {
     setRecentRating(findRecentLocalRating(businessId, new Date()))
+    // Catch-up retry: a previous submission may have stayed pending locally (e.g. the one-time
+    // registration RPC failed transiently) and never actually reached the server. Without this,
+    // it stays stuck until the user happens to submit another rating or revisit a screen that
+    // calls syncPending() — reopening this tab is the moment the user actually checks whether
+    // their rating "took", so it must retry here too, then refresh the summary if it just synced.
+    void syncPending().finally(() => {
+      setRecentRating(findRecentLocalRating(businessId, new Date()))
+      void loadSummary()
+    })
   }, [businessId])
 
   async function loadSummary() {
@@ -112,7 +121,9 @@ export function RateTab({ businessId, onSubmitted }: RateTabProps) {
 
   function handleOpenDetails() {
     setDetailsVisible(true)
-    void loadDetails()
+    // Same catch-up retry as the mount effect above: give a stuck pending rating one more chance
+    // to sync before showing "this business has no ratings yet".
+    void syncPending().finally(() => void loadDetails())
   }
 
   async function handleLoadMore() {
