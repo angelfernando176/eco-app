@@ -68,6 +68,16 @@ export const radius = {
   full: 9999,
 } as const
 
+export const sizes = {
+  /**
+   * Standard min-height for an interactive control (Button, TextField input) placed in the
+   * same row as another, so paired controls (e.g. a search field + its button) line up instead
+   * of each sizing itself from its own padding. `minHeight`, not `height`, so a control whose
+   * label wraps to two lines (narrow screens) still grows instead of clipping its text.
+   */
+  controlHeight: 44,
+} as const
+
 export const typography = {
   size: {
     xs: 12,
@@ -86,4 +96,4 @@ export const typography = {
   },
 } as const
 
-export const theme = { colors, spacing, radius, typography }
+export const theme = { colors, spacing, radius, typography, sizes }

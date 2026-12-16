@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native'
-import { colors, radius, spacing, typography } from '../theme'
+import { colors, radius, sizes, spacing, typography } from '../theme'
 
 export interface TextFieldProps extends TextInputProps {
   label?: string
@@ -55,10 +55,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.gray[300],
     borderRadius: radius.md,
+    minHeight: sizes.controlHeight,
     paddingHorizontal: spacing[3],
     paddingVertical: spacing[2],
     fontSize: typography.size.base,
     color: colors.gray[900],
+    textAlignVertical: 'center',
   },
   inputWithToggle: {
     paddingRight: spacing[3] + 56,

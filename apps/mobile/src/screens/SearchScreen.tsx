@@ -6,6 +6,7 @@ import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 import { HelpTooltip } from '../components/HelpTooltip'
+import { IconActionButton } from '../components/IconActionButton'
 import { RadarLoading } from '../components/RadarLoading'
 import { TextField } from '../components/TextField'
 import { TimeStepperField } from '../components/TimeStepperField'
@@ -250,20 +251,23 @@ export function SearchScreen({ nombre, onSelectBusiness, onOpenPromotions }: Sea
 
             {!otroLugarAbierto ? (
               <View style={styles.buttonRow}>
-                <Button
-                  title="🔍 Buscar"
+                <IconActionButton
+                  icon={require('../imgs/buscar.png')}
+                  label="Buscar"
                   onPress={handleBuscar}
-                  loading={status === 'loading'}
                   disabled={!puedeBuscar}
-                  style={styles.rowButton}
+                  loading={status === 'loading'}
                 />
-                <Button
-                  title="🗺️ Buscar en otro lugar"
-                  variant="ghost"
+                <IconActionButton
+                  icon={require('../imgs/buscar-otro-lugar.png')}
+                  label="Buscar en otro lugar"
                   onPress={() => setOtroLugarAbierto(true)}
-                  style={styles.rowButton}
                 />
-                <Button title="📣 Promociones" variant="ghost" onPress={onOpenPromotions} style={styles.rowButton} />
+                <IconActionButton
+                  icon={require('../imgs/promociones.png')}
+                  label="Promociones"
+                  onPress={onOpenPromotions}
+                />
               </View>
             ) : null}
 

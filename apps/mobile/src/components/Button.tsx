@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
-import { colors, radius, spacing, typography } from '../theme'
+import { colors, radius, sizes, spacing, typography } from '../theme'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost'
 
@@ -34,7 +34,9 @@ const styles = StyleSheet.create({
   base: {
     alignSelf: 'stretch',
     borderRadius: radius.md,
-    paddingVertical: spacing[3],
+    minHeight: sizes.controlHeight,
+    paddingVertical: spacing[2],
+    paddingHorizontal: spacing[3],
     alignItems: 'center',
     justifyContent: 'center',
   },

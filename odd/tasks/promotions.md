@@ -121,6 +121,28 @@ negocio tiene suscripción activa (mismo patrón ya usado en Skills/Negocios).
       resaltado visual de qué botón se tocó es solo de esta sesión local, no
       persistente entre aperturas. `tsc --noEmit` limpio en los 3 workspaces
       (@eco/mobile, @eco/web, @eco/shared).
+- [x] T8 (4 correcciones de UI reportadas sobre un build de prueba combinado
+      Citas+Promociones) —
+      1. Botones de la fila de búsqueda con diseño pobre (emoji sueltos): nuevo
+         `components/IconActionButton.tsx` (ícono + etiqueta, compartido) +
+         imágenes reales del usuario en `apps/mobile/src/imgs/` (`buscar.png`,
+         `buscar-otro-lugar.png`, `promociones.png`).
+      2 y 4. "La app no está configurada para conectarse a Supabase" / "Clave
+         incorrecta": NO era un bug — el worktree separado `eco-promotions`
+         nunca tuvo su propio `apps/mobile/.env` (manual, nunca commiteado;
+         `git worktree add` no copia archivos no trackeados). Se abandonó el
+         worktree (decisión del usuario); de acá en más los builds combinados
+         de prueba se arman con un merge local en el único checkout principal.
+      3. Campo de texto minúsculo junto a un botón enorme en el buscador de
+         Promociones: nuevo `theme.sizes.controlHeight` (44) aplicado DENTRO de
+         los componentes compartidos `Button.tsx`/`TextField.tsx` (no por
+         pantalla), con `minHeight` en vez de `height` fijo para que una
+         etiqueta de dos líneas siga creciendo en vez de recortarse.
+      - A pedido explícito del usuario (directriz de reuso de estilos del
+        proyecto), los botones de reacción también se extrajeron a
+        `components/ReactionPicker.tsx` (antes eran estilos inline en
+        `business/PromotionsTab.tsx`).
+      `tsc --noEmit` limpio en los 3 workspaces.
 
 ## Log
 

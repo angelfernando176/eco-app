@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
   searchRow: {
     flexDirection: 'row',
     gap: spacing[2],
-    alignItems: 'flex-end',
+    alignItems: 'center',
   },
   searchField: {
     flex: 1,

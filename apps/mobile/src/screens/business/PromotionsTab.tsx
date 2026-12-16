@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Banner } from '../../components/Banner'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
+import { ReactionPicker, type ReactionOption } from '../../components/ReactionPicker'
 import {
   isPromotionMuted,
   listBusinessPromotions,
@@ -18,7 +19,7 @@ export interface PromotionsTabProps {
   mobileUserId: string | null
 }
 
-const REACTIONS: ReadonlyArray<{ value: PromotionReaction; emoji: string; label: string }> = [
+const REACTIONS: ReadonlyArray<ReactionOption<PromotionReaction>> = [
   { value: 'like', emoji: '👍', label: 'Me gusta' },
   { value: 'love', emoji: '❤️', label: 'Me encanta' },
   { value: 'dislike', emoji: '👎', label: 'No me gusta' },
@@ -136,20 +137,12 @@ function PromotionsTabContent({ businessId, mobileUserId }: { businessId: string
                 <Image source={{ uri: promotion.imagePath }} style={styles.promotionImage} resizeMode="cover" />
               ) : null}
               <Text style={styles.description}>{promotion.description}</Text>
-              <View style={styles.reactionsRow}>
-                {REACTIONS.map((reactionOption) => (
-                  <Pressable
-                    key={reactionOption.value}
-                    onPress={() => void handleReact(promotion.id, reactionOption.value)}
-                    disabled={reactingTo === promotion.id}
-                    style={[styles.reactionButton, sentReaction === reactionOption.value && styles.reactionButtonSelected]}
-                    accessibilityRole="button"
-                    accessibilityLabel={reactionOption.label}
-                  >
-                    <Text style={styles.reactionEmoji}>{reactionOption.emoji}</Text>
-                  </Pressable>
-                ))}
-              </View>
+              <ReactionPicker
+                options={REACTIONS}
+                selected={sentReaction}
+                disabled={reactingTo === promotion.id}
+                onSelect={(reaction) => void handleReact(promotion.id, reaction)}
+              />
             </Card>
           )
         })
@@ -189,23 +182,5 @@ const styles = StyleSheet.create({
   description: {
     fontSize: typography.size.sm,
     color: colors.gray[700],
-  },
-  reactionsRow: {
-    flexDirection: 'row',
-    gap: spacing[3],
-  },
-  reactionButton: {
-    paddingVertical: spacing[1],
-    paddingHorizontal: spacing[2],
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: colors.gray[200],
-  },
-  reactionButtonSelected: {
-    borderColor: colors.brand[500],
-    backgroundColor: colors.brand[50],
-  },
-  reactionEmoji: {
-    fontSize: typography.size.lg,
   },
 })
