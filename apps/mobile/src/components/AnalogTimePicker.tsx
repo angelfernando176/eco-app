@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { Keyboard, PanResponder, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native'
+import { hourFromAngle, minuteFromAngle } from './AnalogTimePickerLogic'
 import { colors, radius, typography } from '../theme'
 
 export type ClockMode = 'hour' | 'minute'
@@ -39,15 +40,21 @@ function availabilityColor(state: HourAvailability | undefined): string | undefi
 }
 
 export function AnalogTimePicker({ hour12, minute, mode, onHourChange, onMinuteChange, hourAvailability }: AnalogTimePickerProps) {
+  // `PanResponder.create` below runs only once (useRef ignores later arguments), so its
+  // handlers close over whatever `mode`/`onHourChange`/`onMinuteChange` were at mount time —
+  // without this ref, touching the clock after switching to 'minute' mode would still read the
+  // mount-time 'hour' mode forever and only ever move the hour hand. Keeping the latest values
+  // in a ref (mutated every render, not just on mount) lets the frozen handlers see the current
+  // mode without recreating the PanResponder.
+  const latest = useRef({ mode, onHourChange, onMinuteChange })
+  latest.current = { mode, onHourChange, onMinuteChange }
+
   function applyAngle(evt: GestureResponderEvent) {
     const angle = angleFromTouch(evt)
-    if (mode === 'hour') {
-      let h = Math.round(angle / 30) % 12
-      if (h === 0) h = 12
-      onHourChange(h)
+    if (latest.current.mode === 'hour') {
+      latest.current.onHourChange(hourFromAngle(angle))
     } else {
-      const m = (Math.round(angle / 90) % 4) * 15
-      onMinuteChange(m)
+      latest.current.onMinuteChange(minuteFromAngle(angle))
     }
   }
 
@@ -60,8 +67,8 @@ export function AnalogTimePicker({ hour12, minute, mode, onHourChange, onMinuteC
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: handleTouch,
-      onPanResponderMove: applyAngle,
+      onPanResponderGrant: (evt) => handleTouch(evt),
+      onPanResponderMove: (evt) => applyAngle(evt),
     })
   ).current
 
