@@ -1,5 +1,5 @@
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, type ImageSourcePropType } from 'react-native'
-import { colors, radius, sizes, spacing, typography } from '../theme'
+import { ActivityIndicator, Image, Pressable, StyleSheet, type ImageSourcePropType } from 'react-native'
+import { colors, radius, sizes, spacing } from '../theme'
 
 export interface IconActionButtonProps {
   icon: ImageSourcePropType
@@ -9,22 +9,23 @@ export interface IconActionButtonProps {
   loading?: boolean
 }
 
-/** Icon-over-label action button (e.g. Buscar / Buscar en otro lugar / Promociones row). */
+/**
+ * Icon action button (e.g. Buscar / Buscar en otro lugar / Promociones row).
+ * The icon image already draws its own label text, so `label` is used only
+ * for accessibility (screen readers), never rendered as visible text.
+ */
 export function IconActionButton({ icon, label, onPress, disabled = false, loading = false }: IconActionButtonProps) {
   const isDisabled = disabled || loading
 
   return (
-    <Pressable onPress={onPress} disabled={isDisabled} style={[styles.base, isDisabled && styles.disabled]}>
-      {loading ? (
-        <ActivityIndicator color={colors.brand[600]} />
-      ) : (
-        <>
-          <Image source={icon} style={styles.icon} resizeMode="contain" />
-          <Text style={styles.label} numberOfLines={2}>
-            {label}
-          </Text>
-        </>
-      )}
+    <Pressable
+      onPress={onPress}
+      disabled={isDisabled}
+      style={[styles.base, isDisabled && styles.disabled]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      {loading ? <ActivityIndicator color={colors.brand[600]} /> : <Image source={icon} style={styles.icon} resizeMode="contain" />}
     </Pressable>
   )
 }
@@ -32,7 +33,7 @@ export function IconActionButton({ icon, label, onPress, disabled = false, loadi
 const styles = StyleSheet.create({
   base: {
     flex: 1,
-    minHeight: sizes.controlHeight * 2,
+    minHeight: sizes.controlHeight,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.gray[200],
@@ -49,11 +50,5 @@ const styles = StyleSheet.create({
   icon: {
     width: 32,
     height: 32,
-  },
-  label: {
-    fontSize: typography.size.xs,
-    fontWeight: typography.weight.semibold as '600',
-    color: colors.gray[800],
-    textAlign: 'center',
   },
 })

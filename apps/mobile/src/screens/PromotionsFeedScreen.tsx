@@ -64,12 +64,9 @@ export function PromotionsFeedScreen({ onSelectBusiness }: PromotionsFeedScreenP
       <Text style={styles.title}>Promociones</Text>
 
       <View style={styles.searchRow}>
-        <TextField
-          value={term}
-          onChangeText={setTerm}
-          placeholder="¿Qué estás buscando?"
-          style={styles.searchField}
-        />
+        <View style={styles.searchField}>
+          <TextField value={term} onChangeText={setTerm} placeholder="¿Qué estás buscando?" />
+        </View>
         <Button title="Buscar" onPress={() => void handleBuscar()} loading={status === 'loading'} />
       </View>
 

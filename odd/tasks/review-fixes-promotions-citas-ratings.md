@@ -1,0 +1,199 @@
+# Revisión: Promociones, Citas y Calificaciones (mobile+web)
+
+Correcciones y cambios reportados por el usuario tras probar la app móvil y la
+app web. Incluye bugs de layout, una restricción de plan que nunca se
+implementó para promociones, una pestaña faltante en web, y un problema de
+sincronización de calificaciones.
+
+## Specs
+
+- S1 (mobile, botones iniciales tras "continuar"): "El texto que se indica en
+  los botones no es necesario que le pongas, ya que los botones ya tienen en
+  la imagen su propio texto."
+- S2 (mobile, ventana Promociones, buscador): "En la ventana de promosiones el
+  cuadro de texto y el botón están descuadrados."
+- S3 (mobile, Nueva promoción, agrupar fecha/hora): "debería aparecer juntas:
+  fecha inicio/ hora inicio y luego: fecha fin/ hora fin (el contenido que se
+  va a ingresar no es tan grande). El resto del comportamiento de estos
+  botones es correcta."
+- S4 (mobile, Nueva promoción, imagen): "tambien deberia aparecer la opción
+  para cargar la imagen que corresponde a la promosión" — nota: ya estaba
+  especificado en `odd/tasks/promotions.md` S1 y quedó pendiente ahí mismo
+  (T3: "Pendiente, no implementado: subir imagen de promoción desde móvil...
+  por ahora se puede cargar la imagen desde la pestaña web"). El backend ya
+  soporta `image_path` (`supabase/migrations/0024_promotions.sql`) y el
+  cliente ya manda `p_image_path: null` hardcodeado
+  (`mobilePromotionsApi.ts:77`); falta el picker + subida real.
+- S5 (mobile, Nueva promoción, límite plan free + popup): "unicamente deberia
+  permitir crear una promosión (esta restricción es para usuarios sin
+  suscripción), pero al momento ya he creado dos promociones y no apareció
+  ninguna restricción. Si el propietario del negocio intenta crear otra
+  promoción deberia aparecerle un mensaje en un popup: 'Activa ahora tu
+  suscripción y crea mas promociones para tus productos'" — nota: esta
+  restricción nunca existió (ni en `promotions.md` ni en
+  `mobile-catalog-limits-and-plan-config.md`, que cubrió skills/
+  productos/imágenes/videos pero no promociones); es funcionalidad nueva, no
+  una regresión.
+- S6 (mobile, Citas del propietario — "revisar citas"): "los botones 'AM' y
+  'PM' son desproporcionados [...] Deberian tener la misma altura del cuadro
+  de texto ubicados a su lado izquierdo; además el reloj, no permite
+  interactuar con el minutero, solo permite interactuar con el horero." —
+  nota: `odd/tasks/review-fixes-citas-rating-config.md` S1-S2 ya pidió y
+  marcó como hecho (T1) el mismo arreglo de minutero, pero solo tocó la
+  pestaña Citas del **cliente** (`screens/business/CitasTab.tsx`); la pestaña
+  Citas del **propietario** (función `CitasTab` dentro de
+  `BusinessEditScreen.tsx`) nunca se tocó y además el componente compartido
+  `AnalogTimePicker.tsx` tiene un bug de cierre obsoleto en el
+  `PanResponder` (creado una sola vez vía `useRef`, nunca recreado al cambiar
+  `mode`) que hace que el gesto siempre actúe como si `mode` fuera el inicial
+  ('hour'), sin importar a qué campo se le dio foco — afecta a ambas
+  pantallas de citas por igual.
+- S7 (mobile, pestaña Calificar, detalle): "Hice una calificación ayer y al
+  dar clic sobre 'detalle de calificación' aun me aparece el mensaje 'este
+  negocio no tiene calificación'".
+- S8 (web, Editar negocio, pestañas faltantes): "No aparece las dos pestañas
+  creadas: citas y promociones." — confirmado con evidencia distinta para
+  cada una:
+  - Promociones: ya existe en el código (commit `4647344`), pero
+    `apps/web/dist` quedó desactualizado (build de 2 días antes del commit);
+    no es un bug de código, requiere reconstruir el build.
+  - Citas: no existe ninguna pestaña ni componente de citas en
+    `apps/web/src` — hay que construirla. Decisión del usuario: mismo
+    alcance que en móvil (listado de citas del negocio + reprogramar
+    fecha/hora de cada una), reusando las RPC existentes
+    `ECO.list_business_appointments_mobile` /
+    `ECO.reschedule_appointment_mobile` como referencia de contrato (están
+    otorgadas solo a `anon`; la web usa `authenticated`, así que hace falta
+    una vía de acceso equivalente para el dueño autenticado — mismo patrón
+    que ya usa `features/promotions/` o `features/ratings/api.ts`).
+- S9 (web, pestaña Calificaciones, sincronización): "Al momento no se estan
+  sincronizando las calificaciones. Deberia aparecer inmediatamente la
+  calificación que hice ayer" — mismo síntoma que S7 (la calificación de
+  ayer no aparece en ningún lado), tratado como una sola investigación de
+  causa raíz que cubre S7 y S9 juntas.
+
+## Tasks
+
+- [x] T1 (S1) — Mobile: `IconActionButton.tsx` deja de renderizar el label
+  de texto (las imágenes ya traen el texto dibujado), usa `label` solo como
+  `accessibilityLabel`. Route: inline. Risk: none.
+- [x] T2 (S2) — Mobile: `PromotionsFeedScreen.tsx` — causa raíz: `style`
+  pasado a `TextField` solo llega al `TextInput` interno, nunca al
+  contenedor, así que el `flex:1` nunca actuaba; se envuelve el campo en un
+  `View` (mismo patrón que `SearchScreen.tsx`). Route: inline. Risk: none.
+- [x] T3 (S3, S4, S5) — Mobile `BusinessEditScreen.tsx` → `PromotionsTab`:
+  (a) reordenar el formulario en dos filas (fecha+hora inicio / fecha+hora
+  fin) en vez de 4 filas apiladas; (b) agregar selector de imagen (mismo
+  patrón de subida de medios ya usado en móvil, extendiendo
+  `supabase/functions/eco-mobile-media-upload` a promociones) y pasar la
+  ruta real en `p_image_path`; (c) nueva migración: límite de 1 promoción
+  activa para el plan `free` (trigger en `ECO.promotions`, mismo patrón que
+  `enforce_products_limit` etc., parametrizado — ver si cabe en
+  `ECO.plan_limits` o si hace falta una columna nueva) + en móvil, si el
+  intento de crear es rechazado por el límite, mostrar el popup exacto
+  "Activa ahora tu suscripción y crea mas promociones para tus productos" en
+  vez de un error genérico. Route: worker (`gentle-ai-worker`), surface:
+  `apps/mobile/src/screens/BusinessEditScreen.tsx` (sección PromotionsTab),
+  `apps/mobile/src/services/mobilePromotionsApi.ts`,
+  `supabase/functions/eco-mobile-media-upload/**`,
+  `supabase/migrations/0026_promotions_limit.sql`,
+  `supabase/tests/0026_promotions_limit_test.sql`. Hecho inline tras el
+  fallo de infraestructura del worker (ver Log). `max_promotions` agregado a
+  `ECO.plan_limits` (free=1, resto sin límite) + trigger
+  `enforce_promotions_limit`; edge function extendida con `kind:'promotion'`
+  (sin exigir suscripción, sin insertar fila de producto, solo sube a
+  Storage); popup exacto mostrado comparando contra `PROMOTION_LIMIT_MESSAGE`.
+  `supabase test db`: PASS. Risk: item 1 (migración/trigger sobre tabla
+  existente) — cubierto con test pgTAP dedicado (free bloqueado al 2do
+  intento, subscribed sin límite). Spec: S3, S4, S5.
+- [x] T4 (S6) — Mobile: (a) en `BusinessEditScreen.tsx` función `CitasTab`
+  (propietario), igualar la altura de los `Chip` AM/PM a la del `TextField`
+  de al lado (mismo `sizes.controlHeight`); (b) en
+  `AnalogTimePicker.tsx`, corregir el cierre obsoleto del `PanResponder` para
+  que el minutero responda cuando `mode === 'minute'`, sin romper el
+  comportamiento ya correcto del horero ni el de la pestaña Citas del
+  cliente. Route: inline (bug puntual, superficie acotada, ya mapeado con
+  línea exacta). Risk: item 6 (gesto táctil sin test de UI automático),
+  mitigado: la lógica pura ángulo→valor se extrajo a
+  `AnalogTimePickerLogic.ts` + `AnalogTimePickerLogic.test.ts` (9 tests,
+  PASS).
+- [x] T5 (S7, S9) — Reproducido end-to-end contra Supabase local
+  (`register_mobile_user` → `submit_rating` → `list_business_ratings` /
+  `business_rating_summary`, y el select directo que usa
+  `features/ratings/api.ts` en web): el camino feliz funciona sin bugs, la
+  calificación aparece de inmediato en ambos lados. Causa real: ninguna
+  pantalla reintentaba `syncPending()` al reabrir — si el intento original
+  fallaba una vez (ej. registro transitorio), la calificación quedaba local
+  para siempre hasta disparar otro de los 3 puntos de sync existentes. Fix:
+  `RateTab.tsx` reintenta `syncPending()` al montar y al abrir "Detalles de
+  calificación". Route: inline. Risk: none (solo agrega reintentos).
+- [x] T6 (S8, Citas web) — Hecho inline tras el fallo de infraestructura del
+  worker (ver Log). Listado: select directo con embedding
+  (`users:mobile_user_id(...)`) — RLS `appointments_select_owner_or_admin`
+  (0023) ya existía, preparada explícitamente "para el futuro calendario de
+  administración web", sin migración nueva. Reprogramar sí necesitó una RPC
+  nueva (`reschedule_appointment_web`,
+  `supabase/migrations/0027_appointments_web.sql`): la RPC móvil existente
+  confiaba en un `p_owner_id` provisto por el cliente (aceptable solo para
+  móvil sin sesión de Auth) — otorgársela tal cual a `authenticated`
+  hubiera permitido a cualquier usuario web reprogramar citas de OTRO dueño
+  pasando su id. Se extrajo la lógica compartida a
+  `ECO._reschedule_appointment` (sin owner_id) y se agregó
+  `reschedule_appointment_web`, que resuelve el dueño por `auth.uid()` vía
+  `ECO.owns_business`. `supabase/tests/0027_appointments_web_test.sql` (9
+  tests) cubre RLS de listado, reprogramar lo propio, denegar lo ajeno, y
+  regresión de la RPC móvil. `supabase test db`: PASS. `tsc --noEmit` en
+  @eco/web limpio. Risk: item 2 (permisos/seguridad entre dueños) — cubierto
+  con test pgTAP explícito de denegación cruzada. Spec: S8.
+- [x] T7 (S8, Promociones web) — `npm run build` en `apps/web`: build OK
+  (incluye Promociones + Citas). Route: inline. Risk: none.
+- [x] T8 — Verificación final: `tsc --noEmit` limpio en `@eco/mobile` y
+  `@eco/web`; `node --test` mobile 24/24 PASS; `supabase db reset` +
+  `supabase test db`: 265/265 PASS.
+
+## Log
+
+- L1 (verbatim, pedido original del usuario): "vamos a realizar unos cambios
+  y correciones: app móvil. Al ingresar en la app, luego de dar clic en
+  continuar, El texto que se indica en los botones no es necesario que le
+  pongas, ya que los botones ya tienen en la imagen su propio texto. En la
+  ventana de promosiones el cuadro de texto y el botón están descuadrados.
+  En la interfaz en donde el propietario puede crear las promosiones,
+  debería aparecer juntas: fecha inicio/ hora inicio y luego: fecha fin/
+  hora fin (el contenido que se va a ingresar no es tan grande). El resto
+  del comportamiento de estos botones es correcta. En la interfaz en donde
+  el propietario puede crear las promosiones, tambien deberia aparecer la
+  opción para cargar la imagen que corresponde a la promosión. En la
+  interfaz en donde el propietario puede crear las promosiones, unicamente
+  deberia permitir crear una promosión (esta restricción es para usuarios
+  sin suscripción), pero al momento ya he creado dos promociones y no
+  apareció ninguna restricción. Si el propietario del negocio intenta crear
+  otra promoción deberia aparecerle un mensaje en un popup: 'Activa ahora tu
+  suscripción y crea mas promociones para tus productos'. En la interfaz en
+  donde el propietario puede revisar las citas, los botones 'AM' y 'PM' son
+  desproporcionados. Deberian tener la misma altura del cuadro de texto
+  ubicados a su lado izquierdo; además el reloj, no permite interactuar con
+  el minutero, solo permite interactuar con el horero. Calificar. Hice una
+  calificación ayer y al dar clic sobre 'detalle de calificación' aun me
+  aparece el mensaje 'este negocio no tiene calificación'. App web. Editar
+  negocio. No aparece las dos pestañas creadas: citas y promociones.
+  Calificaciones. Al momento no se estan sincronizando las calificaciones.
+  Deberia aparecer inmediatamente la calificación que hice ayer." (incluyó 4
+  capturas de pantalla de móvil).
+- L2 (decisión del usuario, pestaña Citas web): mismo alcance que móvil
+  (listado + reprogramar), no solo lectura.
+- L3 (decisión del usuario, build web): reconstruir `apps/web` al final como
+  parte de este trabajo.
+- L4 (incidente de infraestructura, no parte del pedido): el subagente
+  `gentle-ai-explore` falló dos veces con "Model claude-bridge/claude-haiku-4-5:low
+  not found" antes de empezar; la exploración de este documento se hizo en
+  línea (lecturas/greps directos) en su lugar. Los 4 `gentle-ai-worker`
+  lanzados para T1/T2, T3/T4, T5 y T6 fallaron igual con "Model
+  claude-bridge/claude-sonnet-5:medium not found" (defecto de configuración
+  del paquete `gentle-pi`, archivos `agents/*.md` globales, no del proyecto
+  `eco`); T1-T8 se implementaron en línea en su lugar.
+- L5 (hallazgo T6, decisión técnica propia): la RLS de `ECO.appointments`
+  para `authenticated`+`owns_business` ya existía desde 0023_appointments.sql
+  (comentada como preparación para este caso), así que el listado web no
+  necesitó RPC nueva; reprogramar sí, por el riesgo de seguridad descrito en
+  T6 (ver Tasks).
