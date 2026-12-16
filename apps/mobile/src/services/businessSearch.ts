@@ -1,7 +1,13 @@
 import { supabase } from '../lib/supabase'
 import { boundingBox, type GeoPoint } from './geo'
 import { mapReadErrorToSpanish } from './mobileContentLogic'
-import { mergeBusinessResults, sanitizeSearchTerm, type BusinessResult, type BusinessRow } from './businessSearchLogic'
+import {
+  mapBusinessRow,
+  mergeBusinessResults,
+  sanitizeSearchTerm,
+  type BusinessResult,
+  type BusinessRow,
+} from './businessSearchLogic'
 
 const BUSINESS_COLUMNS =
   'id, trade_name, ruc, phone, representative_email, logo_url, latitude, longitude, main_street, secondary_street, number, reference'
@@ -104,4 +110,17 @@ export async function searchBusinesses({ center, radiusKm, term }: SearchBusines
   }
 
   return mergeBusinessResults(rowSets, center, radiusKm)
+}
+
+/** Used by "ir al negocio" from the promotions feed (S10): fetches a single business by id. */
+export async function fetchBusinessById(businessId: string, center: GeoPoint): Promise<BusinessResult | null> {
+  if (!supabase) {
+    throw new Error('La app no está configurada para conectarse a Supabase.')
+  }
+
+  const { data, error } = await supabase.from('businesses').select(BUSINESS_COLUMNS).eq('id', businessId).maybeSingle()
+  if (error) {
+    throw mapReadErrorToSpanish('No se pudo cargar el negocio', error)
+  }
+  return data ? mapBusinessRow(data as BusinessRow, center) : null
 }

@@ -21,6 +21,7 @@ import { BusinessFormScreen } from './src/screens/BusinessFormScreen'
 import { FirstAccessScreen } from './src/screens/FirstAccessScreen'
 import { RegisterMapScreen } from './src/screens/RegisterMapScreen'
 import { SecondAccessScreen } from './src/screens/SecondAccessScreen'
+import { PromotionsFeedScreen } from './src/screens/PromotionsFeedScreen'
 import { SearchScreen } from './src/screens/SearchScreen'
 import { VerifyPasswordScreen } from './src/screens/VerifyPasswordScreen'
 import { signInAsAdmin, signOutAdmin } from './src/services/adminAuth'
@@ -50,6 +51,7 @@ export default function App() {
   const [fase, setFase] = useState<Fase>('cargando')
   const [ingreso, setIngreso] = useState<Ingreso | null>(null)
   const [selectedBusiness, setSelectedBusiness] = useState<BusinessResult | null>(null)
+  const [promotionsFeedOpen, setPromotionsFeedOpen] = useState(false)
   const [negocioExistente, setNegocioExistente] = useState(false)
   const [coordsRegistro, setCoordsRegistro] = useState<GeoPoint | null>(null)
   const [coordsAgregarNegocio, setCoordsAgregarNegocio] = useState<GeoPoint | null>(null)
@@ -320,10 +322,24 @@ export default function App() {
     )
   }
 
+  if (promotionsFeedOpen) {
+    return (
+      <>
+        <AppHeader mode="back" onAction={() => setPromotionsFeedOpen(false)} />
+        <PromotionsFeedScreen onSelectBusiness={(business) => { setPromotionsFeedOpen(false); setSelectedBusiness(business) }} />
+        <StatusBar style="auto" />
+      </>
+    )
+  }
+
   return (
     <>
       <AppHeader mode="back" onAction={() => setFase('segundo')} />
-      <SearchScreen nombre={ingreso?.nombre ?? ''} onSelectBusiness={setSelectedBusiness} />
+      <SearchScreen
+        nombre={ingreso?.nombre ?? ''}
+        onSelectBusiness={setSelectedBusiness}
+        onOpenPromotions={() => setPromotionsFeedOpen(true)}
+      />
       <StatusBar style="auto" />
     </>
   )

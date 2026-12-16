@@ -50,13 +50,14 @@ function horaInicial(): { hour: number; minute: number } {
 export interface SearchScreenProps {
   nombre: string
   onSelectBusiness: (business: BusinessResult) => void
+  onOpenPromotions: () => void
 }
 
 type Status = 'idle' | 'loading' | 'results' | 'empty' | 'error'
 
 const useGoogleProvider = Platform.OS === 'android' && Boolean(googleMapsApiKey)
 
-export function SearchScreen({ nombre, onSelectBusiness }: SearchScreenProps) {
+export function SearchScreen({ nombre, onSelectBusiness, onOpenPromotions }: SearchScreenProps) {
   const [term, setTerm] = useState('')
   const [radiusKm, setRadiusKm] = useState<RadiusKm>(5)
   const [status, setStatus] = useState<Status>('idle')
@@ -250,18 +251,19 @@ export function SearchScreen({ nombre, onSelectBusiness }: SearchScreenProps) {
             {!otroLugarAbierto ? (
               <View style={styles.buttonRow}>
                 <Button
-                  title="Buscar"
+                  title="🔍 Buscar"
                   onPress={handleBuscar}
                   loading={status === 'loading'}
                   disabled={!puedeBuscar}
                   style={styles.rowButton}
                 />
                 <Button
-                  title="Buscar en otro lugar"
+                  title="🗺️ Buscar en otro lugar"
                   variant="ghost"
                   onPress={() => setOtroLugarAbierto(true)}
                   style={styles.rowButton}
                 />
+                <Button title="📣 Promociones" variant="ghost" onPress={onOpenPromotions} style={styles.rowButton} />
               </View>
             ) : null}
 

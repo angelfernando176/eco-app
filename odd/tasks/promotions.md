@@ -98,10 +98,19 @@ negocio tiene suscripción activa (mismo patrón ya usado en Skills/Negocios).
       `eco-mobile-media-upload`, que solo soporta `kind: 'photo'|'video'`;
       extenderlo a promociones queda para un paso aparte. Por ahora se puede
       cargar la imagen desde la pestaña web ya construida en T2).
-- [ ] T4 (S6) — Móvil: fila de 3 botones en `SearchScreen.tsx` (textos/iconos de
-      S6, tercer botón nuevo).
-- [ ] T5 (S7-S9) — Móvil: pantalla de feed de promociones (buscador + paneles
-      por negocio navegables horizontal/vertical + orden de prioridad S8).
+- [x] T4 (S6) — Móvil: fila de 3 botones en `SearchScreen.tsx`. Simplificación:
+      en vez de recrear las tarjetas coloridas del mockup, se reusa el
+      componente `Button` existente con un emoji de prefijo (🔍/🗺️/📣), igual
+      que el resto de la app (ej. "🔍 Buscar disponibilidad" en Citas).
+- [x] T5 (S7-S9) — Móvil: `PromotionsFeedScreen.tsx` (buscador + lista vertical
+      de negocios, cada uno con carrusel horizontal de sus promociones + "ir al
+      negocio"). Prioridad (S8) en `promotionsFeedLogic.ts` (lógica pura,
+      agrupa/ordena por tier+distancia con `haversineKm`, igual que
+      `businessSearchLogic.ts`); un negocio sin suscripción a más de 1km queda
+      fuera del feed por completo (no hay un 4º nivel "el resto"). "Ir al
+      negocio" usa `fetchBusinessById` (nuevo, en `businessSearch.ts`) para
+      construir el mismo `BusinessResult` que usa la búsqueda normal y
+      reutiliza `BusinessDetailScreen`. `tsc --noEmit` en @eco/mobile limpio.
 - [ ] T6 (S10) — Móvil: pestaña "Promociones" nueva en `BusinessDetailScreen.tsx`
       (agregar a `TabKey`/`TABS`).
 - [ ] T7 (S11-S12) — Móvil: contenido de esa pestaña (toggle de notificaciones
