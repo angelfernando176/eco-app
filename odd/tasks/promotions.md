@@ -1,0 +1,115 @@
+# Promociones
+
+Nueva pestaña "Promociones" en web y móvil: el negocio crea/gestiona promociones
+ligadas a un producto existente; usuarios móviles las descubren en un feed nuevo
+y reaccionan (like/love/dislike). Gran parte del comportamiento depende de si el
+negocio tiene suscripción activa (mismo patrón ya usado en Skills/Negocios).
+
+## Specs
+
+- S1 (campos al crear una promoción, negocio): "Código de promoción (código
+  alfanumérico de 3 dígitos generado automáticamente)/ Rango de fecha que durara
+  la promoción (inicio, fin)/ rango de hora que durará la promoción (inicio fin)/
+  Debe ingresar una descripción de promoción con un máximo de 100
+  caracteres(palabras claves con la que los usuarios pueden encontrarlos. Junto
+  al label debe aparecer una pequeña imagen ¿? Que al desplazarse sobre la misma
+  se puede ver un breve tip de como debe poner la descripción para que los
+  clientes lo encuentren fácilmente)/ elije producto de promoción (debe haber
+  creado previamente el producto)/ Adicionalmente, el usuario puede cargar una
+  Imagen que refiere a la promoción/"
+- S2 (botones): "Debajo de la información ingresada aparecen los botones:
+  'activar promoción', 'desactivar promoción'."
+- S3 (activar, sin suscripción): "Al activar la promoción, todos los usuarios
+  tienen posibilidad de mirar la promoción (todos los usuarios que ingresen al
+  sistema y pulsen el botón 'promosiones'). A los usuarios sin suscripción, al
+  presionar este botón, se presenta un mensaje de alerta, en donde le indica que
+  la promisión no se puede borrar o inactivar (se desactiva automáticamente
+  cuando finalice el periodo indicado), alerta además de los beneficios de contar
+  con una suscripción: poner promisión a todos los productos/ actualizar
+  promociones/ desactivar promociones"
+- S4 (desactivar): "Al desactivar la promisión, ningún usuario tienen
+  posibilidad de mirar la promisión. Este botón solo esta activo para usuarios
+  con suscripción"
+- S5 (negocios con suscripción): "Pueden agregar promociones a todos sus
+  productos, además, Pueden activar y desactivar las promociones cuando deseen"
+- S6 (móvil, fila de botones en Buscar, tras "continuar"): "cambiar los botones:
+  'Buscar' por: [icono lupa 'Buscar'] 'Buscar en otro lugar' por [icono lupa+mapa
+  'Buscar en otro lugar'] Además vamos agregar otro botón: [icono megáfono+%
+  'Promociones'] Los tres botones están en una misma fila. El comportamiento de
+  los 2 primeros botones no se altera."
+- S7 (botón Promociones, móvil): "Al elegir el tercer botón el usuario puede
+  revisar todas las promociones, y aparecen los siguientes elementos: cuadro de
+  texto para indicar lo que desea buscar y un botón 'buscar', a continuación,
+  aparece todos los paneles con la información de las promociones. El usuario
+  puede navegar como en Facebook por todas las promociones. Ahí el usuario puede
+  ver el nombre del negocio, el nombre del producto, el LINK 'ir al negocio' y
+  más abajo la foto de la promisión. Si hay varias promociones por negocio,
+  puede desplazar a la derecha y revisar todas las promociones" (ver mockup
+  Image#5: buscador arriba, luego por negocio: nombre + 'ir al negocio', fila de
+  paneles de producto/promoción navegable horizontalmente, se repite por negocio
+  navegable verticalmente).
+- S8 (prioridad): "La prioridad para presentar las promociones son: negocios mas
+  cercanos con suscripción(1km), luego negocios con suscripción, luego negocios
+  mas cercanos (1km) sin suscripción."
+- S9 (búsqueda): "La opción de búsqueda debe realizarse a partir de la
+  información que el negocio ingreso en el sistema."
+- S10 ("ir al negocio"): "Al dar clic en 'ir al negocio' dirige al usuario a la
+  ventana en donde se presenta (luego de buscar el negocio/ producto, y elegir
+  el negocio de listado de negocios encontrados) las pestañas: mapa, citas,
+  videos, productos…. Entre las pestañas, también aparece la pestaña
+  'Promociones' (esta no existe así que debe agregarse) para ver promociones."
+- S11 (pestaña Promociones del negocio, móvil cliente): "Primero aparece un
+  botón para activar/desactivar promociones (para que no le lleguen los
+  mensajes) de este local. Este botón esta por defecto activo. A continuación
+  aparecen todas las promociones del negocio y puede revisarlo desplazando con
+  el dedo hacia arriba."
+- S12 (reacciones): "Al frente de cada producto el usuario puede indicar que le
+  'gusta' o le 'encanta', o 'no me gusta' la promoción del producto" (ver
+  Image#6: 👍 like / ❤️ love / 👎 dislike).
+- S13 (tabla promociones): "Debe guardar la información en una tabla que guarde
+  relación con la tabla 'producto' y la tabla 'negocios'. Los campos requeridos
+  para esta tabla serian: codigo_interno (autonumérico), código_externo
+  (alfabumerico), id_negocio, id_producto, fecha_hora_inicio, fecha_hora_fin,
+  fecha_hora_registro (fecha de creación de promisión), descripción_promocion,
+  ruta_imagen_promoción"
+- S14 (tabla interacciones): "Además debería existir otra tabla para guardar las
+  interacciones de los usuarios, que tendría los campos: Id_usuario,
+  fecha_hora_registro, calificación." (nota del agente: falta una referencia a
+  qué promoción corresponde la interacción — se agrega `id_promocion`, ver Log).
+
+## Tasks
+
+- [ ] T1 (S1, S13-S14) — Migración: tabla `promotions` (liga `businesses`+`products`),
+      `promotion_reactions` (liga `promotions`+usuario móvil, con `id_promocion`),
+      generador de código, RPCs de crear/listar/activar/desactivar con el gating
+      de suscripción de S3-S5.
+- [ ] T2 (S1-S5) — Web: pestaña "Promociones" en `BusinessDetailPage`/`ConfigTab`
+      (o tab nueva), formulario de creación con selector de producto, tooltip
+      (reusar `ui/InfoTooltip.tsx`), activar/desactivar con el mensaje de S3.
+- [ ] T3 (S1-S5) — Móvil (dueño): misma gestión que T2 dentro de
+      `BusinessEditScreen.tsx`.
+- [ ] T4 (S6) — Móvil: fila de 3 botones en `SearchScreen.tsx` (textos/iconos de
+      S6, tercer botón nuevo).
+- [ ] T5 (S7-S9) — Móvil: pantalla de feed de promociones (buscador + paneles
+      por negocio navegables horizontal/vertical + orden de prioridad S8).
+- [ ] T6 (S10) — Móvil: pestaña "Promociones" nueva en `BusinessDetailScreen.tsx`
+      (agregar a `TabKey`/`TABS`).
+- [ ] T7 (S11-S12) — Móvil: contenido de esa pestaña (toggle de notificaciones
+      del local, lista vertical, reacciones like/love/dislike).
+
+## Log
+
+- L1 (usuario, verbatim): ver Specs S1-S14 arriba (incluye las 6 imágenes
+  adjuntas: iconos "Buscar", "Buscar en otro lugar", "Promociones", mockup del
+  feed, iconos de reacciones).
+- L2 (agente): preguntas abiertas antes de implementar T1 (código de promoción,
+  límite sin suscripción, modelo de reacciones) — ver conversación; se
+  completan acá una vez respondidas.
+- L3 (usuario): código único por negocio; 1 promoción activa a la vez sin
+  suscripción; las reacciones acumulan historial (sin reemplazar la anterior).
+- L4 (agente): T1 commiteado como `deec812` en rama propia `feat/promotions`
+  (desde `main`, no desde la rama de citas que tenía cambios sin commitear del
+  reloj) — 545 líneas en 1 commit, por encima de la guía de ~400 pero es un
+  único cambio de esquema coherente (tablas+RPCs+storage de la misma
+  migración). Desplegado a producción con autorización explícita del usuario
+  (`supabase db push --remote --yes`), confirmado `upToDate: true` después.
