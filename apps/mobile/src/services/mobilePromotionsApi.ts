@@ -125,3 +125,75 @@ export async function setPromotionStatus(promotionId: string, ownerId: string, a
   })
   if (error) throw new Error(mapUploadErrorToSpanish(error))
 }
+
+export interface CustomerPromotion {
+  id: string
+  productId: string
+  productName: string
+  description: string
+  imagePath: string | null
+  startAt: string
+  endAt: string
+}
+
+interface CustomerPromotionRow {
+  id: string
+  product_id: string
+  product_name: string
+  description: string
+  image_path: string | null
+  start_at: string
+  end_at: string
+}
+
+/** Active, in-range promotions of a business, for the customer-facing Promociones tab (S11). */
+export async function listBusinessPromotions(businessId: string): Promise<CustomerPromotion[]> {
+  if (!supabase) throw new Error(NOT_CONFIGURED_MESSAGE)
+
+  const { data, error } = await supabase.rpc('list_business_promotions_mobile', { p_business_id: businessId })
+  if (error) throw mapReadErrorToSpanish('No se pudieron cargar las promociones', error)
+  return (data as CustomerPromotionRow[]).map((row) => ({
+    id: row.id,
+    productId: row.product_id,
+    productName: row.product_name,
+    description: row.description,
+    imagePath: row.image_path,
+    startAt: row.start_at,
+    endAt: row.end_at,
+  }))
+}
+
+export async function isPromotionMuted(businessId: string, mobileUserId: string): Promise<boolean> {
+  if (!supabase) throw new Error(NOT_CONFIGURED_MESSAGE)
+
+  const { data, error } = await supabase.rpc('is_promotion_muted_mobile', {
+    p_business_id: businessId,
+    p_mobile_user_id: mobileUserId,
+  })
+  if (error) throw mapReadErrorToSpanish('No se pudo cargar tu preferencia de promociones', error)
+  return Boolean(data)
+}
+
+export async function setPromotionMute(businessId: string, mobileUserId: string, muted: boolean): Promise<void> {
+  if (!supabase) throw new Error(NOT_CONFIGURED_MESSAGE)
+
+  const { error } = await supabase.rpc('set_promotion_mute_mobile', {
+    p_business_id: businessId,
+    p_mobile_user_id: mobileUserId,
+    p_muted: muted,
+  })
+  if (error) throw new Error(mapUploadErrorToSpanish(error))
+}
+
+export type PromotionReaction = 'like' | 'love' | 'dislike'
+
+export async function reactToPromotion(promotionId: string, mobileUserId: string, reaction: PromotionReaction): Promise<void> {
+  if (!supabase) throw new Error(NOT_CONFIGURED_MESSAGE)
+
+  const { error } = await supabase.rpc('react_to_promotion_mobile', {
+    p_promotion_id: promotionId,
+    p_mobile_user_id: mobileUserId,
+    p_reaction: reaction,
+  })
+  if (error) throw new Error(mapUploadErrorToSpanish(error))
+}

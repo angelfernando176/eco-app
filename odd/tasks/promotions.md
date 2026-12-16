@@ -111,10 +111,16 @@ negocio tiene suscripción activa (mismo patrón ya usado en Skills/Negocios).
       negocio" usa `fetchBusinessById` (nuevo, en `businessSearch.ts`) para
       construir el mismo `BusinessResult` que usa la búsqueda normal y
       reutiliza `BusinessDetailScreen`. `tsc --noEmit` en @eco/mobile limpio.
-- [ ] T6 (S10) — Móvil: pestaña "Promociones" nueva en `BusinessDetailScreen.tsx`
-      (agregar a `TabKey`/`TABS`).
-- [ ] T7 (S11-S12) — Móvil: contenido de esa pestaña (toggle de notificaciones
-      del local, lista vertical, reacciones like/love/dislike).
+- [x] T6-T7 (S10-S12) — Móvil: pestaña "Promociones" nueva en
+      `BusinessDetailScreen.tsx` (`screens/business/PromotionsTab.tsx`), mismo
+      guard de `mobileUserId` que CitasTab. Botón de activar/desactivar
+      notificaciones del negocio (por defecto activo), lista vertical de
+      promociones activas, 3 botones de reacción (👍/❤️/👎) por promoción.
+      Como las reacciones acumulan historial (decisión del usuario, sin
+      upsert), no hay "reacción actual" que traer del servidor al cargar — el
+      resaltado visual de qué botón se tocó es solo de esta sesión local, no
+      persistente entre aperturas. `tsc --noEmit` limpio en los 3 workspaces
+      (@eco/mobile, @eco/web, @eco/shared).
 
 ## Log
 

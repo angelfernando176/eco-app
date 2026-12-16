@@ -6,6 +6,7 @@ import { CitasTab } from './business/CitasTab'
 import { ContactTab } from './business/ContactTab'
 import { MapTab } from './business/MapTab'
 import { MenuTab } from './business/MenuTab'
+import { PromotionsTab } from './business/PromotionsTab'
 import { RateTab } from './business/RateTab'
 import { VideosTab } from './business/VideosTab'
 import type { BusinessResult } from '../services/businessSearchLogic'
@@ -17,13 +18,14 @@ export interface BusinessDetailScreenProps {
   onBack: () => void
 }
 
-type TabKey = 'mapa' | 'citas' | 'videos' | 'menu' | 'contacto' | 'calificar'
+type TabKey = 'mapa' | 'citas' | 'videos' | 'menu' | 'promociones' | 'contacto' | 'calificar'
 
 const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
   { key: 'mapa', label: 'Mapa' },
   { key: 'citas', label: 'Citas' },
   { key: 'videos', label: 'Videos' },
   { key: 'menu', label: 'Producto' },
+  { key: 'promociones', label: 'Promociones' },
   { key: 'contacto', label: 'Contacto' },
   { key: 'calificar', label: 'Calificar' },
 ]
@@ -70,6 +72,12 @@ export function BusinessDetailScreen({ business, onBack }: BusinessDetailScreenP
         {visitedTabs.has('menu') ? (
           <View style={hiddenStyle(activeTab !== 'menu')}>
             <MenuTab businessId={business.id} />
+          </View>
+        ) : null}
+
+        {visitedTabs.has('promociones') ? (
+          <View style={hiddenStyle(activeTab !== 'promociones')}>
+            <PromotionsTab businessId={business.id} mobileUserId={mobileUserId} />
           </View>
         ) : null}
 
