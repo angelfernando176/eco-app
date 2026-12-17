@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, ConfirmDialog } from '../../ui'
+import { Alert, Button, Card, ConfirmDialog, Modal } from '../../ui'
 import type { BusinessTabProps } from '../businesses/tabTypes'
 import { listProducts } from '../catalog/api'
 import type { Product } from '../catalog/types'
@@ -26,6 +26,7 @@ const NO_SUBSCRIPTION_ACTIVATE_MESSAGE = (
 )
 
 export default function PromotionsTab({ business, isAdmin, hasActiveSubscription, plan }: BusinessTabProps) {
+  const [enlargedImage, setEnlargedImage] = useState<string | null>(null)
   const [products, setProducts] = useState<Product[]>([])
   const [promotions, setPromotions] = useState<Promotion[]>([])
   const [loading, setLoading] = useState(true)
@@ -146,7 +147,13 @@ export default function PromotionsTab({ business, isAdmin, hasActiveSubscription
                   </span>
                   <p>{promotion.description}</p>
                   {promotion.imagePath && (
-                    <img className="media-preview__image" src={promotion.imagePath} alt={promotion.description} />
+                    <button
+                      type="button"
+                      className="media-preview__thumb-button"
+                      onClick={() => setEnlargedImage(promotion.imagePath)}
+                    >
+                      <img className="media-preview__image" src={promotion.imagePath} alt={promotion.description} />
+                    </button>
                   )}
                   <div className="cluster">
                     {promotion.status === 'inactive' ? (
@@ -185,6 +192,10 @@ export default function PromotionsTab({ business, isAdmin, hasActiveSubscription
         onConfirm={handleConfirmActivate}
         onCancel={() => setConfirmActivating(null)}
       />
+
+      <Modal open={enlargedImage !== null} title="Imagen de la promoción" onClose={() => setEnlargedImage(null)}>
+        {enlargedImage && <img className="media-preview__enlarged" src={enlargedImage} alt="Imagen de la promoción ampliada" />}
+      </Modal>
     </div>
   )
 }

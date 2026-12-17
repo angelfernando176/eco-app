@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import type { Product } from '../catalog/types'
-import { Button, Field, FileInput, InfoTooltip } from '../../ui'
+import { Button, Field, FileInput, InfoTooltip, Modal } from '../../ui'
 import { validateMediaFile } from '../storage/mediaStorage'
 import { validatePromotionDescription, validatePromotionRange, PROMOTION_FIELD_LIMITS } from './rules'
 import type { PromotionInput } from './types'
@@ -26,11 +26,24 @@ export default function PromotionForm({ products, busy, error, onSubmit }: Promo
   const [endTime, setEndTime] = useState('')
   const [description, setDescription] = useState('')
   const [imageFile, setImageFile] = useState<File | null>(null)
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
   const [imageError, setImageError] = useState<string | null>(null)
+  const [imageEnlarged, setImageEnlarged] = useState(false)
 
   const [productError, setProductError] = useState<string | null>(null)
   const [rangeError, setRangeError] = useState<string | null>(null)
   const [descriptionError, setDescriptionError] = useState<string | null>(null)
+
+  // Local preview of the picked file before it's uploaded (createObjectURL), revoked on change/unmount.
+  useEffect(() => {
+    if (!imageFile) {
+      setImagePreviewUrl(null)
+      return
+    }
+    const url = URL.createObjectURL(imageFile)
+    setImagePreviewUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [imageFile])
 
   function handleFileSelected(file: File) {
     const validationError = validateMediaFile('promotions', file)
@@ -44,12 +57,14 @@ export default function PromotionForm({ products, busy, error, onSubmit }: Promo
     const productValidation = productId ? null : 'Elegí un producto.'
     const rangeValidation = validatePromotionRange(startDate, endDate, startTime, endTime)
     const descriptionValidation = validatePromotionDescription(description)
+    const imageValidation = imageFile ? null : 'Subí una imagen para la promoción.'
 
     setProductError(productValidation)
     setRangeError(rangeValidation)
     setDescriptionError(descriptionValidation)
+    setImageError(imageValidation)
 
-    if (productValidation || rangeValidation || descriptionValidation) return
+    if (productValidation || rangeValidation || descriptionValidation || imageValidation) return
 
     onSubmit({ productId, startDate, endDate, startTime, endTime, description: description.trim() }, imageFile)
   }
@@ -88,13 +103,26 @@ export default function PromotionForm({ products, busy, error, onSubmit }: Promo
         <InfoTooltip label="Cómo escribir la descripción" lines={DESCRIPTION_HINT_LINES} />
       </div>
 
-      <FileInput
-        label={imageFile ? `Imagen: ${imageFile.name}` : 'Imagen de la promoción (opcional)'}
-        accept="image/webp,image/jpeg,image/png,image/avif"
-        hint="WebP, JPEG, PNG o AVIF."
-        error={imageError ?? undefined}
-        onFileSelected={handleFileSelected}
-      />
+      <div className="media-preview">
+        <FileInput
+          label={imageFile ? `Imagen: ${imageFile.name}` : 'Imagen de la promoción'}
+          accept="image/webp,image/jpeg,image/png,image/avif"
+          hint="WebP, JPEG, PNG o AVIF."
+          error={imageError ?? undefined}
+          onFileSelected={handleFileSelected}
+        />
+        {imagePreviewUrl ? (
+          <button type="button" className="media-preview__thumb-button" onClick={() => setImageEnlarged(true)}>
+            <img className="media-preview__image" src={imagePreviewUrl} alt="Vista previa de la promoción" />
+          </button>
+        ) : (
+          <span className="media-preview__placeholder">Vista previa</span>
+        )}
+      </div>
+
+      <Modal open={imageEnlarged} title="Imagen de la promoción" onClose={() => setImageEnlarged(false)}>
+        {imagePreviewUrl && <img className="media-preview__enlarged" src={imagePreviewUrl} alt="Vista previa de la promoción ampliada" />}
+      </Modal>
 
       {error && <span className="field__error">{error}</span>}
 
