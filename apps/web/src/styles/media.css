@@ -59,6 +59,24 @@
   opacity: 0;
 }
 
+/* Promotion list card: info on the left, image preview to the right */
+.promotion-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.promotion-card__info {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.promotion-card__media {
+  flex: 0 0 auto;
+}
+
 /* Media preview (logo, images) */
 .media-preview {
   display: flex;

@@ -135,46 +135,52 @@ export default function PromotionsTab({ business, isAdmin, hasActiveSubscription
             const busy = statusBusyId === promotion.id
             return (
               <Card key={promotion.id}>
-                <div className="stack stack--sm">
-                  <div className="cluster" style={{ justifyContent: 'space-between' }}>
-                    <strong>{productNameById.get(promotion.productId) ?? 'Producto eliminado'}</strong>
-                    <span className="tag">{promotion.status === 'active' ? 'Activa' : 'Inactiva'}</span>
+                <div className="promotion-card">
+                  <div className="stack stack--sm promotion-card__info">
+                    <div className="cluster" style={{ justifyContent: 'space-between' }}>
+                      <strong>{productNameById.get(promotion.productId) ?? 'Producto eliminado'}</strong>
+                      <span className="tag">{promotion.status === 'active' ? 'Activa' : 'Inactiva'}</span>
+                    </div>
+                    <span className="field__hint">Código: {promotion.externalCode}</span>
+                    <span className="field__hint">
+                      {DATE_TIME_FORMATTER.format(new Date(promotion.startAt))} —{' '}
+                      {DATE_TIME_FORMATTER.format(new Date(promotion.endAt))}
+                    </span>
+                    <p>{promotion.description}</p>
+                    <div className="cluster">
+                      {promotion.status === 'inactive' ? (
+                        <Button type="button" disabled={busy} onClick={() => handleActivateClick(promotion)}>
+                          Activar promoción
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={busy || !canDeactivate}
+                          onClick={() => applyStatusChange(promotion, false)}
+                        >
+                          Desactivar promoción
+                        </Button>
+                      )}
+                      {promotion.status === 'active' && !canDeactivate && (
+                        <span className="field__hint">
+                          Se desactiva sola al terminar el período.{' '}
+                          <SubscriptionCallToAction hasActiveSubscription={hasActiveSubscription} />
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <span className="field__hint">Código: {promotion.externalCode}</span>
-                  <span className="field__hint">
-                    {DATE_TIME_FORMATTER.format(new Date(promotion.startAt))} —{' '}
-                    {DATE_TIME_FORMATTER.format(new Date(promotion.endAt))}
-                  </span>
-                  <p>{promotion.description}</p>
-                  {promotion.imagePath && (
-                    <button
-                      type="button"
-                      className="media-preview__thumb-button"
-                      onClick={() => setEnlargedImage(promotion.imagePath)}
-                    >
-                      <img className="media-preview__image" src={promotion.imagePath} alt={promotion.description} />
-                    </button>
-                  )}
-                  <div className="cluster">
-                    {promotion.status === 'inactive' ? (
-                      <Button type="button" disabled={busy} onClick={() => handleActivateClick(promotion)}>
-                        Activar promoción
-                      </Button>
-                    ) : (
-                      <Button
+                  <div className="promotion-card__media">
+                    {promotion.imagePath ? (
+                      <button
                         type="button"
-                        variant="secondary"
-                        disabled={busy || !canDeactivate}
-                        onClick={() => applyStatusChange(promotion, false)}
+                        className="media-preview__thumb-button"
+                        onClick={() => setEnlargedImage(promotion.imagePath)}
                       >
-                        Desactivar promoción
-                      </Button>
-                    )}
-                    {promotion.status === 'active' && !canDeactivate && (
-                      <span className="field__hint">
-                        Se desactiva sola al terminar el período.{' '}
-                        <SubscriptionCallToAction hasActiveSubscription={hasActiveSubscription} />
-                      </span>
+                        <img className="media-preview__image" src={promotion.imagePath} alt={promotion.description} />
+                      </button>
+                    ) : (
+                      <span className="media-preview__placeholder">Vista previa</span>
                     )}
                   </div>
                 </div>

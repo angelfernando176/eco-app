@@ -72,6 +72,20 @@ sincronización de calificaciones.
   ayer no aparece en ningún lado), tratado como una sola investigación de
   causa raíz que cubre S7 y S9 juntas.
 
+- S10 (web, Nueva promoción, agrupar fecha/hora por evento): paridad con S3
+  (mobile) nunca aplicada a web — el formulario web agrupaba por tipo de
+  campo (Fecha de inicio + Fecha de fin juntas, luego Hora de inicio + Hora
+  de fin juntas) en vez de por evento (Inicio: fecha+hora; Fin: fecha+hora),
+  como pide el mockup del usuario (encabezados "INICIO"/"FIN" en mayúscula
+  sobre cada par Fecha/Hora).
+- S11 (web, Nueva promoción, ícono de ayuda de Descripción): el ícono "?"
+  (`InfoTooltip`) se renderizaba suelto debajo del textarea en vez de en
+  línea junto al label "Descripción (palabras clave)", como en el mockup.
+- S12 (web, listado de promociones, posición de la imagen): la miniatura/
+  vista previa de cada promoción ya creada se mostraba apilada debajo del
+  texto (código, fechas, descripción); el mockup la ubica a la derecha del
+  contenido de texto, como en el formulario de creación.
+
 ## Tasks
 
 - [x] T1 (S1) — Mobile: `IconActionButton.tsx` deja de renderizar el label
@@ -151,6 +165,50 @@ sincronización de calificaciones.
   `@eco/web`; `node --test` mobile 24/24 PASS; `supabase db reset` +
   `supabase test db`: 265/265 PASS.
 
+## Tasks (continuación tras cierre inicial)
+
+- [x] T10 (S10, S11, S12, seguimiento del usuario con capturas anotadas con
+  flechas rojas, tras confirmar que no era un problema de caché/deploy)
+  — Web `features/promotions/`:
+  (a) `PromotionForm.tsx`: reagrupados Fecha+Hora por evento en dos bloques
+  con encabezado `form-subsection__title` ("Inicio"/"Fin", CSS lo muestra en
+  mayúscula) en vez de un bloque de fechas y otro de horas; sub-labels
+  simplificados a "Fecha"/"Hora" dentro de cada bloque.
+  (b) `ui/Field.tsx`: nueva prop opcional `labelExtra` (ReactNode) que
+  renderiza un control en línea junto al `<label>` reutilizando la clase
+  existente `.field-label-row` (mismo patrón ya usado en
+  `BusinessForm.tsx`/`UserForm.tsx`); sin impacto en ningún otro uso de
+  `Field` (prop opcional, default `undefined`). `PromotionForm.tsx` pasa el
+  `InfoTooltip` de Descripción como `labelExtra` en vez de renderizarlo
+  aparte.
+  (c) `PromotionsTab.tsx`: cada tarjeta de promoción se divide en
+  `.promotion-card__info` (texto, izquierda) y `.promotion-card__media`
+  (miniatura o placeholder "Vista previa", derecha) dentro de un
+  `.promotion-card` flex; nueva CSS en `styles/media.css`
+  (`.promotion-card`, `.promotion-card__info`, `.promotion-card__media`),
+  reutiliza `.media-preview__image`/`.media-preview__placeholder` ya
+  existentes (6rem×6rem) para el tamaño de la miniatura.
+  Verificación: `tsc --noEmit` limpio en `@eco/web` y en todo el workspace
+  (`npm run typecheck --workspaces`); `npm run build` en `apps/web` OK. Sin
+  suite de tests en `apps/web` (ya documentado como gap preexistente, no de
+  este cambio). Route: inline (UI puro, superficie acotada a 3 archivos +
+  1 CSS). Risk: none (solo presentación, sin tocar backend ni contratos).
+
+- [x] T9 (S4, S8, seguimiento del usuario tras ver el resultado real en
+  producción) — Web `features/promotions/`: la imagen de la promoción era
+  opcional y no tenía ninguna vista previa (ni al elegir el archivo, ni
+  click para agrandar las ya creadas). `PromotionForm.tsx`: imagen ahora
+  obligatoria (valida en submit), vista previa local con
+  `URL.createObjectURL` (revocada al cambiar/desmontar), botón de la
+  miniatura abre un `Modal` con la imagen ampliada (hasta 70vh). Mismo
+  tratamiento para la miniatura ya existente de cada promoción en
+  `PromotionsTab.tsx` (antes un `<img>` fijo sin interacción). No existía
+  ningún lightbox en toda la web; se reutilizó el `Modal` existente, sin
+  componente nuevo. `tsc --noEmit` limpio. Route: inline. Risk: none (solo
+  UI, sin tocar backend). Commit `8a77fed` en rama `fix/promotions-web-image-required`,
+  mergeado directo a `main` (mismo criterio de urgencia ya autorizado por el
+  usuario) y `apps/web` reconstruido.
+
 ## Log
 
 - L1 (verbatim, pedido original del usuario): "vamos a realizar unos cambios
@@ -197,3 +255,74 @@ sincronización de calificaciones.
   (comentada como preparación para este caso), así que el listado web no
   necesitó RPC nueva; reprogramar sí, por el riesgo de seguridad descrito en
   T6 (ver Tasks).
+- L6 (merge a main, autorizado explícitamente por el usuario): las 5
+  commits de `feat/promotions` se pushearon y mergearon (fast-forward) a
+  `main` el mismo día. `apps/web` se reconstruyó localmente dos veces
+  (antes y después de T9).
+- L7 (verbatim, seguimiento del usuario con captura de la web real): "EL
+  ASPECTO QUE DEBE TENER la pestaña de promosiones en app web es: [Image].
+  La carga de imagenes debe ser obligatoria y debe presentarse una vista
+  previa o imagen en miniatura de la imagen que ha cargado. Al dar clic
+  sobre esta imagen, la imagen debe agrandarse. las calificaciones aun no
+  aparecen por ninguna parte ni en el app movil menos aun en la app web."
+  — la parte de fecha/hora de la captura ya estaba bien (tildes verdes del
+  usuario); el gap real era imagen opcional + sin vista previa/ampliación
+  (T9). La parte de calificaciones sigue sin confirmarse end-to-end por el
+  usuario porque el APK instalado en su teléfono es anterior a TODOS los
+  fixes de móvil de esta sesión (ver L9).
+- L8 (incidente de infraestructura, diagnosticado y corregido con
+  autorización explícita del usuario): el defecto "Model
+  claude-bridge/... not found" (L4) se rastreó hasta DOS fuentes en
+  `C:\Users\angel\.gentle-shell\agent\`: el frontmatter `model:` de los 10
+  archivos `agents/*.md` (incluyendo `gentle-ai-verify.md`, que se me había
+  pasado en la primera pasada) Y un índice compilado separado
+  `subagents.json` (`model_profiles`) que YA tenía el mismo valor roto y que
+  realmente usa Pi en tiempo de ejecución. Se cambiaron ambos de
+  `claude-bridge/...` a `anthropic/...` (los mismos IDs de modelo sí existen
+  bajo el proveedor `anthropic`, confirmado con `pi --list-models`). Pese a
+  corregir ambos archivos en disco, dos reintentos posteriores de
+  `gentle-ai-explore` siguieron fallando con el mismo error — hipótesis:
+  el proceso host de Gentle Shell cacheó la config en memoria al arrancar y
+  necesita reiniciarse (cerrar/reabrir la sesión) para releer los archivos
+  ya corregidos. **Pendiente de confirmar en la próxima sesión**: si al
+  reiniciar Gentle Shell un subagente simple (`gentle-ai-explore` pidiendo
+  leer un `package.json`) ya no falla, el defecto quedó resuelto; si sigue
+  fallando, hay una tercera fuente de config aún no encontrada.
+- L9 (hallazgo crítico de proceso, pendiente para la próxima sesión): el
+  usuario confirmó que prueba móvil con un APK YA INSTALADO (no Expo Go/dev
+  server), generado antes de esta sesión. Ninguno de los fixes de móvil de
+  este documento (T1, T3, T4, T5) puede ser visible hasta generar un APK
+  nuevo. Proceso de build de este proyecto (de memoria, NO usar EAS):
+  `cd apps/mobile/android && ./gradlew assembleRelease` (nunca
+  `assembleDebug`, que no embebe el bundle JS y crashea sin Metro
+  corriendo); verificar bundle embebido con
+  `unzip -l app-release.apk | grep index.android.bundle` antes de entregar;
+  copiar SIEMPRE a la ruta fija `C:\data\data\apk\application-eco.apk`
+  (sobrescribiendo), nunca dejarlo solo en
+  `apps/mobile/android/app/build/outputs/apk/**`. Este build se disparó al
+  cierre de esta sesión (`gradlew assembleRelease`, job en background) y
+  **quedaba corriendo sin terminar** (11+ min) cuando se guardó este
+  checkpoint — la próxima sesión debe verificar si terminó, y si no, volver
+  a correrlo, verificar el bundle, y copiarlo al destino fijo antes de
+  avisarle al usuario que puede probar en el teléfono.
+- L10 (verbatim, usuario corrige una afirmación de cierre incorrecta): "He
+  revisado primero la app web y veo que aun no estan los cambios
+  solicitados. Te pase una imagen en donde se visualiza la distribción de
+  los elementos: Inicio/ fecha / hora; luego: Fin: fecha/ hora. El Icono que
+  aclara la forma en que debe escribir el texto de la promocion. La vista
+  previa de la imagen de la promoción ubicada a la derecha. Todo eso ya se
+  indico y unicamente has completado la obligatoriedad de la carga de la
+  imagen" + captura de la web real. Diagnosticó erróneamente un problema de
+  deploy/caché primero (descartado por el usuario probando en incógnito +
+  Ctrl+Shift+R, y confirmado al traer el archivo fuente directo de GitHub
+  `main`: el código YA refleja S10-S12 incorrectamente agrupado/ubicado, no
+  una build vieja). El usuario aclaró además que los tildes de sus capturas
+  anteriores NO significaban "correcto", sino "zona a la que prestar
+  atención" — evitar esa inferencia en futuras revisiones de capturas.
+- L11 (verbatim, segunda confirmación con flechas rojas): "El problema
+  persiste. Ya probe en modo incognito y presionando ctrl shift R... y sigo
+  teniendo la misma distribción [...] te puse las flechas en rojo para q no
+  busques conclusiones sin sentido sobre las flechas." Las flechas señalan
+  exactamente S10 (agrupación fecha/hora), S11 (ícono de ayuda suelto) y S12
+  (imagen apilada en vez de a la derecha) — confirmado contra el código real
+  y corregido en T10.

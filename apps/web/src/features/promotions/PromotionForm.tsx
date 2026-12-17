@@ -79,29 +79,33 @@ export default function PromotionForm({ products, busy, error, onSubmit }: Promo
         ))}
       </Field>
 
-      <div className="cluster">
-        <Field label="Fecha de inicio" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-        <Field label="Fecha de fin" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
+      <div className="stack stack--sm">
+        <span className="form-subsection__title">Inicio</span>
+        <div className="cluster">
+          <Field label="Fecha" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
+          <Field label="Hora" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+        </div>
       </div>
-      <div className="cluster">
-        <Field label="Hora de inicio" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
-        <Field label="Hora de fin" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
+      <div className="stack stack--sm">
+        <span className="form-subsection__title">Fin</span>
+        <div className="cluster">
+          <Field label="Fecha" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
+          <Field label="Hora" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
+        </div>
       </div>
       {rangeError && <span className="field__error">{rangeError}</span>}
 
-      <div className="stack stack--sm">
-        <Field
-          as="textarea"
-          label="Descripción (palabras clave)"
-          value={description}
-          onChange={(e) => setDescription(e.target.value.slice(0, PROMOTION_FIELD_LIMITS.description.max))}
-          error={descriptionError ?? undefined}
-          maxLength={PROMOTION_FIELD_LIMITS.description.max}
-          showCounter
-          rows={3}
-        />
-        <InfoTooltip label="Cómo escribir la descripción" lines={DESCRIPTION_HINT_LINES} />
-      </div>
+      <Field
+        as="textarea"
+        label="Descripción (palabras clave)"
+        labelExtra={<InfoTooltip label="Cómo escribir la descripción" lines={DESCRIPTION_HINT_LINES} />}
+        value={description}
+        onChange={(e) => setDescription(e.target.value.slice(0, PROMOTION_FIELD_LIMITS.description.max))}
+        error={descriptionError ?? undefined}
+        maxLength={PROMOTION_FIELD_LIMITS.description.max}
+        showCounter
+        rows={3}
+      />
 
       <div className="media-preview">
         <FileInput

@@ -9,6 +9,8 @@ import {
 
 interface FieldBaseProps {
   label: string
+  /** Optional control rendered inline next to the label (e.g. an InfoTooltip "?" icon). */
+  labelExtra?: ReactNode
   hint?: string
   error?: string
   /** Shows a "current/max" character counter; `max` defaults to the control's `maxLength`. */
@@ -32,7 +34,7 @@ type FieldProps = FieldInputProps | FieldSelectProps | FieldTextareaProps
 
 export default function Field(props: FieldProps) {
   const generatedId = useId()
-  const { label, hint, error, showCounter, as = 'input', id, className, ...rest } = props
+  const { label, labelExtra, hint, error, showCounter, as = 'input', id, className, ...rest } = props
   const controlId = id ?? generatedId
   const [revealed, setRevealed] = useState(false)
   const isPassword = as === 'input' && (rest as InputHTMLAttributes<HTMLInputElement>).type === 'password'
@@ -49,9 +51,18 @@ export default function Field(props: FieldProps) {
 
   return (
     <div className={fieldClasses}>
-      <label className="field__label" htmlFor={controlId}>
-        {label}
-      </label>
+      {labelExtra ? (
+        <div className="field-label-row">
+          <label className="field__label" htmlFor={controlId}>
+            {label}
+          </label>
+          {labelExtra}
+        </div>
+      ) : (
+        <label className="field__label" htmlFor={controlId}>
+          {label}
+        </label>
+      )}
       {as === 'select' ? (
         <select
           id={controlId}
