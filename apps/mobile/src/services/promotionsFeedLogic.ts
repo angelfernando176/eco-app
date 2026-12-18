@@ -33,28 +33,30 @@ export interface PromotionFeedGroup {
   businessName: string
   distanceKm: number
   subscribed: boolean
-  /** 1 = nearby (<=1km) + subscribed, 2 = subscribed, 3 = nearby (<=1km), not subscribed. */
-  tier: 1 | 2 | 3
+  /** 1 = nearby (<=1km) + subscribed, 2 = subscribed, 3 = nearby (<=1km) not subscribed, 4 = everything else. */
+  tier: 1 | 2 | 3 | 4
   promotions: PromotionFeedItem[]
 }
 
 const NEARBY_RADIUS_KM = 1
 
-function tierFor(subscribed: boolean, distanceKm: number): 1 | 2 | 3 | null {
+function tierFor(subscribed: boolean, distanceKm: number): 1 | 2 | 3 | 4 {
   const nearby = distanceKm <= NEARBY_RADIUS_KM
   if (subscribed && nearby) return 1
   if (subscribed) return 2
   if (nearby) return 3
-  return null
+  return 4
 }
 
 /**
  * Groups promotion rows by business, computes each business's distance from
- * `center` and its priority tier (S8), drops businesses that don't qualify
- * for any tier (unsubscribed and farther than 1km), and sorts by tier then
- * distance. Each group's own promotions are returned in their original
- * (most-recent-first, per the backend's `order by created_at desc`) order,
- * for the horizontal per-business carousel (S7).
+ * `center` and its priority tier (S8), and sorts by tier then distance. S7
+ * requires that the user can browse ALL active promotions ("como en
+ * Facebook"): tiers only decide presentation ORDER, they never exclude a
+ * business that fails every proximity/subscription condition — those simply
+ * sort last (tier 4). Each group's own promotions are returned in their
+ * original (most-recent-first, per the backend's `order by created_at desc`)
+ * order, for the horizontal per-business carousel (S7).
  */
 export function groupPromotionsForFeed(rows: ReadonlyArray<PromotionFeedRow>, center: GeoPoint): PromotionFeedGroup[] {
   const groups = new Map<string, PromotionFeedGroup>()
@@ -64,7 +66,6 @@ export function groupPromotionsForFeed(rows: ReadonlyArray<PromotionFeedRow>, ce
     if (!group) {
       const distanceKm = haversineKm(center, { latitude: row.businessLatitude, longitude: row.businessLongitude })
       const tier = tierFor(row.businessSubscribed, distanceKm)
-      if (tier === null) continue
       group = {
         businessId: row.businessId,
         businessName: row.businessName,
