@@ -405,6 +405,14 @@ sincronización de calificaciones.
   "Buscar en otro lugar" (2 líneas) sigue difícil de leer, la próxima
   opción es rehacer el layout de la fila (no solo agrandar el ícono),
   decisión de diseño a confirmar con el usuario.
+- L13 (APK): `gradlew assembleRelease` BUILD SUCCESSFUL (2m 14s), bundle JS
+  embebido confirmado (`assets/index.android.bundle`, 1.71MB), copiado a
+  `C:\data\data\apk\application-eco.apk` (80,116,740 bytes, sobrescribiendo
+  el anterior). Incluye T11 (merge citas round-2), T12 (promotions tier-4),
+  T13 (íconos 72dp). Pendiente: confirmación visual del usuario en
+  dispositivo real para T11 (AM/PM tras el fix de altura, anillo/mensaje de
+  ayuda ya confirmados antes) y T13 (¿alcanza 72dp o hace falta rehacer el
+  layout de la fila?).
 - L12 (verbatim, usuario, botones chicos + Promociones vacío + Citas
   "dañada de nuevo"): "El tamaño del los botones es demasiado pequeño...
   Ingrese en el botón 'promosiones' y no aparece nada... Una vez mas
