@@ -55,6 +55,9 @@ function mapRequestAppointmentError(message: string): string {
   if (message.includes('no se puede pedir una cita en el pasado')) return 'Elegí una fecha y hora futuras.'
   if (message.includes('el negocio no atiende en ese horario')) return 'El negocio no atiende en ese horario.'
   if (message.includes('no hay operarios disponibles en ese horario')) return 'Ese horario ya no tiene cupo. Probá otro.'
+  // 'unknown or inactive user' is intentionally left unmapped here: CitasTab checks
+  // this exact raw message to trigger an automatic session repair before giving up
+  // (see tryRepairMobileUserId). Mapping it here would hide it from that check.
   return message
 }
 

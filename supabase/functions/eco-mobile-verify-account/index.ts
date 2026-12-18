@@ -40,7 +40,7 @@ async function findAuthUserByEmail(email: string) {
   return data.users.find((u) => (u.email ?? '').toLowerCase() === email) ?? null
 }
 
-async function resolveRoleForAuthUser(authUserId: string, isAdmin: boolean): Promise<{ role: Role; userId: string; firstName: string }> {
+async function resolveRoleForAuthUser(authUserId: string, isAdmin: boolean): Promise<{ role: Role; userId: string; firstName: string } | null> {
   const client = adminClient()
   const { data: profile } = await client
     .from('users')
@@ -48,12 +48,15 @@ async function resolveRoleForAuthUser(authUserId: string, isAdmin: boolean): Pro
     .eq('auth_user_id', authUserId)
     .maybeSingle()
 
-  if (isAdmin) {
-    return { role: 'admin', userId: profile?.id ?? authUserId, firstName: profile?.first_name ?? '' }
-  }
+  // Without a ECO.users row there is no valid mobile-side user id to hand back: the
+  // caller (mobile app) stores whatever id comes here and later passes it to RPCs that
+  // validate against ECO.users (e.g. request_appointment_mobile), so falling back to the
+  // Supabase Auth user id used to produce ids that never matched, raising "unknown or
+  // inactive user" even though the credentials were correct.
+  if (!profile) return null
 
-  if (!profile) {
-    return { role: 'none', userId: authUserId, firstName: '' }
+  if (isAdmin) {
+    return { role: 'admin', userId: profile.id, firstName: profile.first_name }
   }
 
   const { data: subscription } = await client

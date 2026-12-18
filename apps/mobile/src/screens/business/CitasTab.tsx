@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker'
-import { AnalogTimePicker, type ClockMode, type HourAvailability } from '../../components/AnalogTimePicker'
+import { AnalogTimePicker, type ClockMode, type HoursAvailability, type SlotAvailability } from '../../components/AnalogTimePicker'
 import { Banner } from '../../components/Banner'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { Chip } from '../../components/Chip'
 import { TextField } from '../../components/TextField'
+import { obtenerIngreso, marcarIngresoSincronizado } from '../../db/ingreso'
+import { verifyAccount } from '../../services/accountAuth'
 import { scheduleAppointmentReminder } from '../../services/appointmentNotifications'
+import { listBusinessHours, type BusinessHoursEntry, type DayType } from '../../services/mobileConfigApi'
 import {
   acceptAppointmentChange,
   deleteAppointment,
@@ -45,26 +48,87 @@ function to24Hour(hour12: number, meridiem: Meridiem): number {
   return hour12 === 12 ? 12 : hour12 + 12
 }
 
-function buildHourAvailability(
+function slotStartMinutes(slotStart: string): number {
+  const hour = Number(slotStart.slice(0, 2))
+  const minute = Number(slotStart.slice(3, 5))
+  return hour * 60 + minute
+}
+
+/**
+ * Maps minutes-since-midnight to this screen's 24-segment ring index (0-23: half-hour
+ * steps within a single 12-hour half, matching AnalogTimePicker's ringAvailability/
+ * hoursAvailability keys), or null when totalMinutes falls in the other meridiem.
+ */
+function segmentForMinutes(totalMinutes: number, meridiem: Meridiem): number | null {
+  const hour24 = Math.floor(totalMinutes / 60) % 24
+  const half = totalMinutes % 60 >= 30 ? 1 : 0
+  const isPm = hour24 >= 12
+  if ((meridiem === 'PM') !== isPm) return null
+
+  let hour12 = hour24 % 12
+  if (hour12 === 0) hour12 = 12
+  return (hour12 % 12) * 2 + half
+}
+
+function dayTypeForDate(date: Date): DayType {
+  const day = date.getDay() // 0 = Sunday ... 6 = Saturday
+  if (day === 0) return 'sunday'
+  if (day === 6) return 'saturday'
+  return 'weekday'
+}
+
+/**
+ * Builds a 24-segment (half-hour) ring availability map for the given meridiem.
+ * A backend slot wider than 30 minutes (business appointment_duration_minutes
+ * 60/90/120) marks every half-hour segment it spans, not just its start.
+ */
+function buildRingAvailability(
   slots: ReadonlyArray<{ slotStart: string; operatorCount: number; takenCount: number }>,
   meridiem: Meridiem
-): Partial<Record<number, HourAvailability>> {
-  const result: Partial<Record<number, HourAvailability>> = {}
-  for (const slot of slots) {
-    const hour24 = Number(slot.slotStart.slice(0, 2))
-    const isPm = hour24 >= 12
-    if ((meridiem === 'PM') !== isPm) continue
+): Partial<Record<number, SlotAvailability>> {
+  const result: Partial<Record<number, SlotAvailability>> = {}
+  if (slots.length === 0) return result
 
-    let hour12 = hour24 % 12
-    if (hour12 === 0) hour12 = 12
+  const sorted = [...slots].sort((a, b) => slotStartMinutes(a.slotStart) - slotStartMinutes(b.slotStart))
+  const gaps = sorted.slice(1).map((slot, i) => slotStartMinutes(slot.slotStart) - slotStartMinutes(sorted[i].slotStart))
+  const duration = gaps.length > 0 ? Math.min(...gaps) : 30
 
+  for (const slot of sorted) {
     const free = slot.takenCount < slot.operatorCount
-    const current = result[hour12]
-    if (free) {
-      result[hour12] = 'free'
-    } else if (current !== 'free') {
-      result[hour12] = 'taken'
+    const startMinutes = slotStartMinutes(slot.slotStart)
+    for (let offset = 0; offset < duration; offset += 30) {
+      const segment = segmentForMinutes(startMinutes + offset, meridiem)
+      if (segment === null) continue
+
+      const current = result[segment]
+      if (free) {
+        result[segment] = 'free'
+      } else if (current !== 'free') {
+        result[segment] = 'taken'
+      }
     }
+  }
+  return result
+}
+
+/**
+ * Builds the 24-segment ring's business-hours base tint for the given meridiem: 'within'
+ * for every half-hour segment inside [startTime, endTime), 'outside' for the rest. With
+ * no hours configured for this day, every segment of that meridiem is 'outside'.
+ */
+function buildHoursAvailability(
+  hours: Pick<BusinessHoursEntry, 'startTime' | 'endTime'> | undefined,
+  meridiem: Meridiem
+): Partial<Record<number, HoursAvailability>> {
+  const result: Partial<Record<number, HoursAvailability>> = {}
+  const startMinutes = hours?.startTime ? slotStartMinutes(hours.startTime) : null
+  const endMinutes = hours?.endTime ? slotStartMinutes(hours.endTime) : null
+
+  for (let totalMinutes = 0; totalMinutes < 24 * 60; totalMinutes += 30) {
+    const segment = segmentForMinutes(totalMinutes, meridiem)
+    if (segment === null) continue
+    const within = startMinutes !== null && endMinutes !== null && totalMinutes >= startMinutes && totalMinutes < endMinutes
+    result[segment] = within ? 'within' : 'outside'
   }
   return result
 }
@@ -99,6 +163,13 @@ interface CitasTabContentProps {
 }
 
 function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabContentProps) {
+  // Local working copy of the mobile user id: a session repaired mid-screen (see
+  // tryRepairMobileUserId) updates this without needing the parent screen to re-render.
+  const [userId, setUserId] = useState(mobileUserId)
+
+  const [businessHours, setBusinessHours] = useState<BusinessHoursEntry[]>([])
+  const [timeFieldFocused, setTimeFieldFocused] = useState(false)
+
   const [date, setDate] = useState(() => new Date())
   const [showDatePicker, setShowDatePicker] = useState(false)
   const [hour12, setHour12] = useState(9)
@@ -110,7 +181,8 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
 
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
-  const [hourAvailability, setHourAvailability] = useState<Partial<Record<number, HourAvailability>>>({})
+  const [noAvailability, setNoAvailability] = useState(false)
+  const [ringAvailability, setRingAvailability] = useState<Partial<Record<number, SlotAvailability>>>({})
 
   const [description, setDescription] = useState('')
   const [requesting, setRequesting] = useState(false)
@@ -135,7 +207,7 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
     setLoadingList(true)
     setListError(null)
     try {
-      const found = await listMyAppointments(mobileUserId)
+      const found = await listMyAppointments(userId)
       setMyAppointments(found)
     } catch (err) {
       setListError(err instanceof Error ? err.message : 'No se pudieron cargar tus citas.')
@@ -146,7 +218,38 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
 
   useEffect(() => {
     void loadMyAppointments()
-  }, [mobileUserId])
+  }, [userId])
+
+  useEffect(() => {
+    // Secondary visual aid (ring hours shading) only: if it fails to load, the ring
+    // just falls back to its neutral default color for every segment, same as today.
+    listBusinessHours(businessId)
+      .then(setBusinessHours)
+      .catch(() => undefined)
+  }, [businessId])
+
+  const hoursForSelectedDate = businessHours.find((h) => h.dayType === dayTypeForDate(date))
+  const hoursAvailability = useMemo(
+    () => buildHoursAvailability(hoursForSelectedDate, meridiem),
+    [hoursForSelectedDate, meridiem]
+  )
+
+  /**
+   * A stale `remote_user_id` cached locally (e.g. from before the
+   * eco-mobile-verify-account id-resolution fix) makes the backend reject it as
+   * "unknown or inactive user". Re-authenticates with the credentials already saved
+   * on first access and repairs the local cache, so the user never needs to find a
+   * manual "log out and back in" option. Returns the corrected id, or null when it
+   * cannot repair (no saved credentials, or the account truly isn't valid anymore).
+   */
+  async function tryRepairMobileUserId(): Promise<string | null> {
+    const ingreso = obtenerIngreso()
+    if (!ingreso?.email || !ingreso.password) return null
+    const result = await verifyAccount(ingreso.email, ingreso.password)
+    if (!result.ok) return null
+    marcarIngresoSincronizado(ingreso.id, result.userId)
+    return result.userId
+  }
 
   function handleHourTextChange(text: string) {
     const digits = text.replace(/[^0-9]/g, '').slice(0, 2)
@@ -180,18 +283,22 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
     setShowDatePicker(false)
     if (selected) {
       setDate(selected)
-      setHourAvailability({})
+      setRingAvailability({})
+      setNoAvailability(false)
     }
   }
 
   async function handleBuscarDisponibilidad() {
     setSearching(true)
     setSearchError(null)
+    setNoAvailability(false)
     try {
       const slots = await getAppointmentAvailability(businessId, toDateIso(date))
-      setHourAvailability(buildHourAvailability(slots, meridiem))
+      setRingAvailability(buildRingAvailability(slots, meridiem))
+      setNoAvailability(slots.length === 0)
     } catch (err) {
-      setSearchError(err instanceof Error ? err.message : 'No se pudo buscar la disponibilidad.')
+      const message = err instanceof Error ? err.message : 'No se pudo buscar la disponibilidad.'
+      setSearchError(message)
     } finally {
       setSearching(false)
     }
@@ -199,12 +306,20 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
 
   function handleMeridiemChange(next: Meridiem) {
     setMeridiem(next)
-    setHourAvailability({})
+    setRingAvailability({})
+    setNoAvailability(false)
+  }
+
+  function handleSelectSlot(h: number, m: number) {
+    setHour12(h)
+    setHourText(String(h))
+    setMinute(m)
+    setMinuteText(pad2(m))
   }
 
   function resetForm() {
     setDescription('')
-    setHourAvailability({})
+    setRingAvailability({})
   }
 
   async function handleSolicitar() {
@@ -220,7 +335,23 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
     try {
       const hour24 = to24Hour(hour12, meridiem)
       const startTime = `${pad2(hour24)}:${pad2(minute)}`
-      const appointment = await requestAppointment(businessId, mobileUserId, toDateIso(date), startTime, trimmed)
+      let effectiveUserId = userId
+      let appointment
+      try {
+        appointment = await requestAppointment(businessId, effectiveUserId, toDateIso(date), startTime, trimmed)
+      } catch (err) {
+        const message = err instanceof Error ? err.message : ''
+        if (!message.includes('unknown or inactive user')) throw err
+        const repairedUserId = await tryRepairMobileUserId()
+        if (!repairedUserId) {
+          throw new Error(
+            'Tu sesión está desactualizada y no se pudo renovar automáticamente. Cerrá sesión y volvé a ingresar con tu correo y clave.'
+          )
+        }
+        effectiveUserId = repairedUserId
+        setUserId(repairedUserId)
+        appointment = await requestAppointment(businessId, effectiveUserId, toDateIso(date), startTime, trimmed)
+      }
       Alert.alert('Cita confirmada', 'Cita confirmada. Te recordamos llegar 5 minutos antes.')
       await scheduleAppointmentReminder({
         appointmentId: appointment.id,
@@ -246,7 +377,7 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
         onPress: () => {
           void (async () => {
             try {
-              await deleteAppointment(appointmentId, mobileUserId)
+              await deleteAppointment(appointmentId, userId)
               await loadMyAppointments()
             } catch (err) {
               setListError(err instanceof Error ? err.message : 'No se pudo eliminar la cita.')
@@ -264,7 +395,7 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
         onPress: () => {
           void (async () => {
             try {
-              await acceptAppointmentChange(appointmentId, mobileUserId)
+              await acceptAppointmentChange(appointmentId, userId)
               await loadMyAppointments()
             } catch (err) {
               setListError(err instanceof Error ? err.message : 'No se pudo aceptar el cambio.')
@@ -278,7 +409,7 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
         onPress: () => {
           void (async () => {
             try {
-              await deleteAppointment(appointmentId, mobileUserId)
+              await deleteAppointment(appointmentId, userId)
               await loadMyAppointments()
             } catch (err) {
               setListError(err instanceof Error ? err.message : 'No se pudo eliminar la cita.')
@@ -311,22 +442,30 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
           <DateTimePicker value={date} mode="date" minimumDate={new Date()} onChange={handleDateChange} />
         ) : null}
 
-        <Pressable style={styles.timeFieldWrap} onPress={() => setClockMode('hour')}>
+        <Pressable style={styles.hourFieldWrap} onPress={() => setClockMode('hour')}>
           <TextField
             label="Hora"
             value={hourText}
             onChangeText={handleHourTextChange}
-            onFocus={() => setClockMode('hour')}
+            onFocus={() => {
+              setClockMode('hour')
+              setTimeFieldFocused(true)
+            }}
+            onBlur={() => setTimeFieldFocused(false)}
             keyboardType="number-pad"
             maxLength={2}
           />
         </Pressable>
-        <Pressable style={styles.timeFieldWrap} onPress={() => setClockMode('minute')}>
+        <Pressable style={styles.minuteFieldWrap} onPress={() => setClockMode('minute')}>
           <TextField
             label="Min"
             value={minuteText}
             onChangeText={handleMinuteTextChange}
-            onFocus={() => setClockMode('minute')}
+            onFocus={() => {
+              setClockMode('minute')
+              setTimeFieldFocused(true)
+            }}
+            onBlur={() => setTimeFieldFocused(false)}
             keyboardType="number-pad"
             maxLength={2}
           />
@@ -345,26 +484,38 @@ function CitasTabContent({ businessId, businessName, mobileUserId }: CitasTabCon
           mode={clockMode}
           onHourChange={handleHourChange}
           onMinuteChange={handleMinuteChange}
-          hourAvailability={hourAvailability}
+          ringAvailability={ringAvailability}
+          hoursAvailability={hoursAvailability}
+          onSelectSlot={handleSelectSlot}
+        />
+        <Text style={[styles.clockHint, timeFieldFocused && styles.clockHintHighlighted]}>
+          Elegí AM/PM y elegí una hora/minuto tocando el reloj
+        </Text>
+      </View>
+
+      {requestError ? <Banner variant="error" message={requestError} /> : null}
+      {searchError ? (
+        <Banner variant="error" message={searchError} />
+      ) : noAvailability ? (
+        <Banner variant="info" message="El negocio no tiene horarios disponibles para esa fecha." />
+      ) : null}
+
+      <View style={styles.actionsRow}>
+        <Button
+          title="🔍 Buscar disponibilidad"
+          variant="secondary"
+          onPress={() => void handleBuscarDisponibilidad()}
+          loading={searching}
+          style={styles.actionButton}
         />
         <Button
           title="Solicitar"
           onPress={() => void handleSolicitar()}
           loading={requesting}
           disabled={!canSubmit}
-          style={styles.solicitarButton}
+          style={styles.actionButton}
         />
       </View>
-
-      {requestError ? <Banner variant="error" message={requestError} /> : null}
-
-      <Button
-        title="🔍 Buscar disponibilidad"
-        variant="secondary"
-        onPress={() => void handleBuscarDisponibilidad()}
-        loading={searching}
-      />
-      {searchError ? <Banner variant="error" message={searchError} /> : null}
 
       <View style={styles.fieldBlock} onLayout={handleDescriptionLayout}>
         <TextField
@@ -456,11 +607,12 @@ const styles = StyleSheet.create({
   },
   dateTimeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'flex-end',
     gap: spacing[2],
   },
   dateFieldWrap: {
-    flex: 2,
+    width: 115,
     gap: spacing[1],
   },
   dateButton: {
@@ -475,9 +627,11 @@ const styles = StyleSheet.create({
     fontSize: typography.size.sm,
     color: colors.gray[900],
   },
-  timeFieldWrap: {
-    flex: 1,
-    minWidth: 56,
+  hourFieldWrap: {
+    width: 50,
+  },
+  minuteFieldWrap: {
+    width: 50,
   },
   meridiemRow: {
     flexDirection: 'row',
@@ -486,10 +640,25 @@ const styles = StyleSheet.create({
   clockRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: spacing[3],
   },
-  solicitarButton: {
+  clockHint: {
+    maxWidth: 100,
+    fontSize: typography.size.xs,
+    color: colors.gray[500],
+  },
+  clockHintHighlighted: {
+    color: colors.brand[700],
+    fontWeight: typography.weight.semibold as '600',
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    gap: spacing[2],
+  },
+  actionButton: {
     flex: 1,
+    paddingVertical: spacing[2],
   },
   counter: {
     fontSize: typography.size.xs,
