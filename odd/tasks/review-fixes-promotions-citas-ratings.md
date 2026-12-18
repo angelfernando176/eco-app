@@ -319,6 +319,101 @@ sincronización de calificaciones.
   una build vieja). El usuario aclaró además que los tildes de sus capturas
   anteriores NO significaban "correcto", sino "zona a la que prestar
   atención" — evitar esa inferencia en futuras revisiones de capturas.
+- L10b (seguimiento del usuario, Calificaciones todavía sin aparecer en web
+  ni móvil tras crear una calificación real): verificado con evidencia dura,
+  no supuesto: `select * from ECO.ratings` en producción (solo lectura) —
+  0 filas en toda la tabla; `submit_rating`/`register_mobile_user` existen
+  en remoto con grants correctos (anon/authenticated); la pestaña
+  Calificaciones de la web es solo lectura (no hay cómo crear una
+  calificación desde ahí). Preguntado al usuario (sin asumir): confirmó que
+  prueba con el MISMO APK de antes (no instaló ninguno nuevo) y que la app
+  mostró "Se enviará cuando haya conexión" al enviar — exactamente el
+  mensaje que el código viejo (anterior a T5, commit `fdb0dd2`) muestra
+  cuando la calificación queda pendiente local sin reintento automático.
+  El APK ya generado en `C:\data\data\apk\application-eco.apk` (sesión
+  anterior, T1-T8 ya incluidos) SÍ contiene el fix de T5; no hacía falta
+  ningún cambio de código nuevo, solo instalar ese APK ya existente (sin
+  desinstalar antes, para conservar la calificación pendiente en SQLite
+  local y que el reintento automático la sincronice).
+- S11 (móvil, botones Buscar/Buscar en otro lugar/Promociones): "El tamaño
+  de los botones es demasiado pequeño... las imágenes tienen el texto que
+  guía al usuario, y al hacerlo muy pequeño [no] es posible leer."
+- S12 (móvil, feed de Promociones vacío): "Ingrese en el botón
+  'promosiones' y no aparece nada. La directriz fue que aparezca todas las
+  promosiones... criterio de prioridad: el pago de suscripción, el criterio
+  de proximidad, y el criterio de navegación... Ingrese una promosión y
+  debería verse al ingresar en esta opción."
+- S13 (móvil, Citas, round 2 ya pedida antes): AM/PM desproporcionado
+  (reclamo repetido), reloj/botón Solicitar/campo Hora/mensaje de ayuda
+  "dañados" — ver L12 (causa real encontrada: no fueron dañados ahora,
+  nunca se entregaron).
+
+## Tasks (continuación 2)
+
+- [x] T11 (S13) — Se encontró, mediante `git log`/`git merge-base`, que
+  TODO lo reclamado (Fecha 115px, botón Solicitar compartiendo fila con
+  Buscar disponibilidad, anillo de 24 segmentos coloreado por horario de
+  atención, mensaje de ayuda junto al reloj, reparación de `remote_user_id`
+  cacheado) ya había sido implementado y confirmado visualmente por el
+  usuario en un dispositivo real, en la rama `fix/citas-availability-diag-cleanup`
+  (`odd/tasks/citas-fixes-round2.md`, T1b/T2/T3/T7) — pero esa rama NUNCA
+  se mergeó a `main`, así que nada de eso llegó nunca a producción ni a
+  ningún APK. Lo que el usuario veía como "dañado de nuevo" era en
+  realidad la versión preexistente (`c7bdc3a`) que nunca se reemplazó.
+  Merge (`fb39bcf`) a `main`: único conflicto real en
+  `AnalogTimePicker.tsx` (ambas ramas arreglaron independientemente el
+  mismo bug de closure obsoleto del `PanResponder`); resuelto manteniendo
+  la estructura superior de la rama (soporta anillo/`hoursAvailability`)
+  pero reusando las funciones puras ya testeadas `hourFromAngle`/
+  `minuteFromAngle` de `AnalogTimePickerLogic.ts` en vez de la
+  matemática duplicada inline de la rama. `CitasTab.tsx` mergeó sin
+  conflicto (nunca tocado en `main` desde el ancestro común). Verificado:
+  `tsc --noEmit` limpio en todo el workspace; `node:test` (vía `tsx`)
+  27/27. Route: inline. Risk: item 6 (fix de gestos táctiles sin test de
+  UI automático) — mitigado igual que antes: la matemática pura del
+  ángulo tiene cobertura dedicada; el resto del comportamiento del anillo
+  ya fue confirmado visualmente por el usuario en sesión previa (ver
+  `odd/tasks/citas-fixes-round2.md` L7). **AM/PM**: el fix de altura
+  (`Chip.tsx` `minHeight: sizes.controlHeight`, T4/`c542f7f`) ya estaba en
+  `main` desde antes de esta sesión; nunca había sido confirmado
+  visualmente por el usuario con un APK que lo incluyera — pendiente de
+  confirmación visual real tras el próximo APK, no se encontró ningún
+  código adicional que lo contradiga.
+- [x] T12 (S12) — `promotionsFeedLogic.ts`: `tierFor()` devolvía `null`
+  para negocios sin suscripción y a más de 1km, excluíéndolos por
+  completo del feed (`if (tier === null) continue`) — contradice S7
+  literal ("revisar TODAS las promociones", "navegar como en Facebook por
+  todas las promociones"): S8 solo define ORDEN de prioridad, nunca dijo
+  excluir una 4ta categoría. Confirmado que el backend
+  (`search_promotions_mobile`, `0024_promotions.sql`) no filtra por
+  suscripción/proximidad — el bug era 100% cliente. Fix: nuevo tier 4
+  ("todo lo demás"), nunca excluye, ordena al final. Test-first: RED
+  confirmado (el caso tier-4 devolvía 0 grupos), GREEN tras el fix.
+  `promotionsFeedLogic.test.ts` (3 casos nuevos). Route: inline. Risk:
+  none. Spec: S12.
+- [x] T13 (S11) — `IconActionButton.tsx`: los íconos (`imgs/{buscar,
+  buscar-otro-lugar,promociones}.png`, 512x512 con texto incrustado) se
+  mostraban a 32dp; medido en las imágenes fuente, el texto ocupa
+  ~10-18% de la altura → a 32dp el texto quedaba en ~4-6dp, ilegíble.
+  `ICON_SIZE` subido a 72dp (texto resultante ~13-20dp); fila de 3
+  columnas (gap 12dp) sigue entrando en ~360dp de ancho. `Button`/
+  `TextField`/`Chip` (texto renderizado, no incrustado en imagen) ya
+  cumplían el mínimo de área táctil de 44dp (`sizes.controlHeight`) y no
+  se tocaron. Route: inline. Risk: none. Spec: S11. **Pendiente**: esta es
+  una primera estimación numérica razonada, no una medición en
+  dispositivo real — confirmar visualmente tras el próximo APK; si
+  "Buscar en otro lugar" (2 líneas) sigue difícil de leer, la próxima
+  opción es rehacer el layout de la fila (no solo agrandar el ícono),
+  decisión de diseño a confirmar con el usuario.
+- L12 (verbatim, usuario, botones chicos + Promociones vacío + Citas
+  "dañada de nuevo"): "El tamaño del los botones es demasiado pequeño...
+  Ingrese en el botón 'promosiones' y no aparece nada... Una vez mas
+  dañaste la interfaz de las citas. [...] aumentaste el tamaño de
+  minutero/horero [...] disminuiste el tamaño de la hora [...] cambiaste
+  el tamaño del boton 'solicitar', borraste el mensaje que guiaba al
+  usuario para interactuar con el reloj" + captura anotada con tildes
+  rojas. Diagnóstico real (no fue un daño introducido ahora): ver T11.
+
 - L11 (verbatim, segunda confirmación con flechas rojas): "El problema
   persiste. Ya probe en modo incognito y presionando ctrl shift R... y sigo
   teniendo la misma distribción [...] te puse las flechas en rojo para q no
