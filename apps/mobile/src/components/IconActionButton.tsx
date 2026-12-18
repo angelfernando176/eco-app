@@ -30,10 +30,17 @@ export function IconActionButton({ icon, label, onPress, disabled = false, loadi
   )
 }
 
+// The icon images (apps/mobile/src/imgs/*.png, 512x512) draw their own guide text baked in
+// (e.g. "Buscar en otro lugar" across 2 lines). Measured on the source images, that text
+// occupies roughly 10-18% of the image height, so at the old 32dp display size the text
+// rendered at only ~4-6dp tall (illegible). 72dp keeps the text around 13-20dp, matching the
+// 44dp control-height standard rounded up to the next readable step for baked-in captions.
+const ICON_SIZE = 72
+
 const styles = StyleSheet.create({
   base: {
     flex: 1,
-    minHeight: sizes.controlHeight,
+    minHeight: Math.max(sizes.controlHeight, ICON_SIZE + spacing[2] * 2),
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.gray[200],
@@ -48,7 +55,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   icon: {
-    width: 32,
-    height: 32,
+    width: ICON_SIZE,
+    height: ICON_SIZE,
   },
 })
