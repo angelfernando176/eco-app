@@ -783,6 +783,22 @@ sincronización de calificaciones.
     0031 + el bypass de `RateTab.tsx` cuando T16 se resuelva — queda
     anotado también en memoria del proyecto.
 
+## Specs (continuación 6)
+
+- S23 (mobile, botones Buscar/Buscar en otro lugar/Promociones, seguimiento
+  de S14/S18/T17/T18): el usuario reemplazó las 3 imágenes fuente
+  (`imgs/{buscar,buscar-otro-lugar,promociones}.png`) por versiones nuevas,
+  con el propósito explícito de reconstruir el APK para que el recorte
+  reportado en S18 quede resuelto también a nivel de arte, además del fix
+  de layout de T18.
+
+## Tasks (continuación 6)
+
+- [x] T23 (S23) — Las 3 PNG (512×512, mismas dimensiones que las
+  anteriores) reemplazadas tal cual las entregó el usuario; ningún cambio
+  de código (el componente ya usa esas rutas, T18 ya corrige el cálculo de
+  altura). Route: inline (reemplazo de asset, sin lógica). Risk: none.
+
 ## Log (continuación 5)
 
 - L18 (verbatim, usuario): "Antes de hacer commit, pushear; vamos a
