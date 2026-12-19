@@ -1,5 +1,5 @@
 import { ActivityIndicator, Image, Pressable, StyleSheet, type ImageSourcePropType } from 'react-native'
-import { colors, radius, sizes, spacing } from '../theme'
+import { colors, sizes } from '../theme'
 
 export interface IconActionButtonProps {
   icon: ImageSourcePropType
@@ -30,32 +30,29 @@ export function IconActionButton({ icon, label, onPress, disabled = false, loadi
   )
 }
 
-// The icon images (apps/mobile/src/imgs/*.png, 512x512) draw their own guide text baked in
-// (e.g. "Buscar en otro lugar" across 2 lines). Measured on the source images, that text
-// occupies roughly 10-18% of the image height, so at the old 32dp display size the text
-// rendered at only ~4-6dp tall (illegible). 72dp keeps the text around 13-20dp, matching the
-// 44dp control-height standard rounded up to the next readable step for baked-in captions.
-const ICON_SIZE = 72
-
+// The icon images (apps/mobile/src/imgs/*.png, 512x512) each already draw their own complete
+// card: a colored rounded border, background and internal padding around the guide text/icon
+// are baked into the artwork (confirmed by opening the source files directly). Wrapping that
+// already-framed image in another bordered, padded box (the old `base` style below) doubled
+// the framing: the image's own margin shrank it to fit inside the component's extra padding,
+// then the component's border drew a second frame around that already-shrunk image — reported
+// by the user as part of the image looking lost inside an outer margin. The fix removes the
+// component's own border/background/padding entirely and lets the image fill the button edge
+// to edge at its native 1:1 aspect ratio, whatever width the 3-column row gives it; `minHeight`
+// stays only as an accessibility floor (44dp minimum touch target) for unusually narrow rows.
 const styles = StyleSheet.create({
   base: {
     flex: 1,
-    minHeight: Math.max(sizes.controlHeight, ICON_SIZE + spacing[2] * 2),
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.gray[200],
-    backgroundColor: colors.white,
+    aspectRatio: 1,
+    minHeight: sizes.controlHeight,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: spacing[2],
-    paddingHorizontal: spacing[1],
-    gap: spacing[1],
   },
   disabled: {
     opacity: 0.6,
   },
   icon: {
-    width: ICON_SIZE,
-    height: ICON_SIZE,
+    width: '100%',
+    height: '100%',
   },
 })

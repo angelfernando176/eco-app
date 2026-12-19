@@ -296,10 +296,25 @@ sincronización de calificaciones.
   tabla de producción en tiempo real — única forma de capturar la causa
   real, que por descarte está en una condición específica del dispositivo
   no visible desde el código fuente.
-- [ ] T17 (S14) — Pendiente de captura de pantalla del usuario para
-  diagnosticar el recorte de imagen reportado en los 3 botones; sin eso no
-  hay evidencia para tocar `IconActionButton.tsx`/`SearchScreen.tsx` de
-  nuevo sin arriesgar otra regresión no verificada.
+- [x] T17 (S14) — Causa real, confirmada con la captura del usuario +
+  apertura directa de los 3 PNG fuente (`imgs/{buscar,buscar-otro-lugar,
+  promociones}.png`): cada imagen ya dibuja su propia tarjeta completa
+  (borde de color redondeado, fondo y padding interno alrededor del
+  ícono/texto), no es un ícono suelto. `IconActionButton.tsx` envolvía esa
+  tarjeta ya terminada en OTRA caja con su propio borde
+  (`borderColor: colors.gray[200]`) y padding (`base`), duplicando el
+  marco: el margen extra del componente encogía la imagen (que ya tenía
+  su propio margen interno) dentro de un espacio aún más chico —
+  exactamente "el margen hace que se pierda parte de la imagen" que
+  describió el usuario. Fix: se elimina el borde/fondo/padding propios del
+  componente; la imagen llena el botón de punta a punta con
+  `aspectRatio: 1` (en vez de un `ICON_SIZE` fijo de 72dp), `minHeight:
+  sizes.controlHeight` se mantiene solo como piso de accesibilidad (44dp)
+  para filas muy angostas. `tsc --noEmit` limpio en todo el workspace;
+  `npx tsx --test` en `apps/mobile`: 27/27 PASS (sin cambios de
+  comportamiento en la lógica pura, es un cambio puramente visual). Route:
+  inline. Risk: none (solo estilos, sin lógica ni contrato). Spec: S14.
+  **Pendiente**: requiere un APK nuevo para que el usuario lo vea (T18).
 
 ## Log
 
