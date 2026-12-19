@@ -6,15 +6,10 @@ import { Card } from '../../components/Card'
 import { SectionState } from '../../components/SectionState'
 import { StarRating } from '../../components/StarRating'
 import { TextField } from '../../components/TextField'
-import { guardarCalificacionPendiente, listarCalificacionesPorNegocioLocal, type Calificacion } from '../../db/calificaciones'
+import { guardarCalificacionPendiente, type Calificacion } from '../../db/calificaciones'
 import { obtenerIngreso } from '../../db/ingreso'
 import { syncPending } from '../../services/sync'
-import {
-  RATING_COMMENT_INFO_ALERT,
-  describeSyncOutcome,
-  hasRecentLocalRating,
-  validateRatingInput,
-} from '../../services/syncLogic'
+import { RATING_COMMENT_INFO_ALERT, describeSyncOutcome, validateRatingInput } from '../../services/syncLogic'
 import { fetchRatingSummary, fetchRatings, RATINGS_PAGE_SIZE } from '../../services/businessDetail'
 import { formatDate, starsLabel, type Rating, type RatingSummary } from '../../services/businessDetailLogic'
 import { colors, radius, spacing, typography } from '../../theme'
@@ -29,9 +24,15 @@ const RATING_WINDOW_HOURS = 24
 
 type Outcome = { kind: 'synced' | 'offline' | 'error'; message: string } | null
 
-function findRecentLocalRating(businessId: string, now: Date): Calificacion | null {
-  const locales = listarCalificacionesPorNegocioLocal(businessId)
-  return locales.find((item) => hasRecentLocalRating([item], businessId, now, RATING_WINDOW_HOURS)) ?? null
+// TEMPORAL (pedido explícito del usuario): el bloqueo de "ya calificaste en
+// las últimas 24h" se desactiva mientras se hace seguimiento de T16 (la
+// calificación sigue sin sincronizar de forma confiable,
+// odd/tasks/review-fixes-promotions-citas-ratings.md) — bloquear reintentos
+// locales de prueba haría imposible seguir probando. Revertir junto con
+// 0031_temp_disable_rating_daily_limit.sql: restaurar el cuerpo original
+// (`hasRecentLocalRating([item], ...)`) de esta función.
+function findRecentLocalRating(_businessId: string, _now: Date): Calificacion | null {
+  return null
 }
 
 function formatHour(iso: string): string {

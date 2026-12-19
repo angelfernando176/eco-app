@@ -61,15 +61,19 @@ select lives_ok($$
   )
 $$, 'submit_rating acepta rating + comentario obligatorio');
 
--- 4. Misma persona, mismo negocio, dentro de 24h: rechaza.
-select throws_ok($$
+-- 4. Misma persona, mismo negocio, dentro de 24h: TEMPORALMENTE acepta.
+--    La regla permanente (rechazar) sigue documentada y cubierta por
+--    0031_temp_disable_rating_daily_limit_test.sql; este assert se invierte
+--    mientras 0031 esté activa (ver su cabecera) para que `supabase test db`
+--    refleje el comportamiento real. Revertir a `throws_ok` junto con 0031.
+select lives_ok($$
   select ECO.submit_rating(
     (select id from users where email = 'mobile-rater@test.eco'),
     (select id from businesses where trade_name = 'Negocio Uno'),
     3::smallint,
     'Otra calificación el mismo día'
   )
-$$, 'P0001', NULL, 'submit_rating rechaza una segunda calificación al mismo negocio dentro de 24h');
+$$, 'submit_rating (TEMPORAL, 0031): acepta una segunda calificación al mismo negocio dentro de 24h');
 
 -- 5. Misma persona, OTRO negocio, mismo día: acepta (límite es por usuario+negocio).
 select lives_ok($$
