@@ -79,18 +79,20 @@ export default function PromotionForm({ products, busy, error, onSubmit }: Promo
         ))}
       </Field>
 
-      <div className="stack stack--sm">
-        <span className="form-subsection__title">Inicio</span>
-        <div className="cluster">
-          <Field label="Fecha" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-          <Field label="Hora" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+      <div className="date-range-boxes">
+        <div className="date-range-box">
+          <span className="date-range-box__title">Inicio</span>
+          <div className="cluster">
+            <Field label="Fecha" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
+            <Field label="Hora" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+          </div>
         </div>
-      </div>
-      <div className="stack stack--sm">
-        <span className="form-subsection__title">Fin</span>
-        <div className="cluster">
-          <Field label="Fecha" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
-          <Field label="Hora" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
+        <div className="date-range-box">
+          <span className="date-range-box__title">Fin</span>
+          <div className="cluster">
+            <Field label="Fecha" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
+            <Field label="Hora" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
+          </div>
         </div>
       </div>
       {rangeError && <span className="field__error">{rangeError}</span>}

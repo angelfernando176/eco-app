@@ -42,6 +42,31 @@
   grid-column: 1 / -1;
 }
 
+/* Date/time range boxes (e.g. promotion Inicio/Fin): one bordered box per
+   side-by-side, title at the top-left, matching the approved mockup. */
+.date-range-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.date-range-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-gray-300);
+  border-radius: var(--radius-md);
+}
+
+.date-range-box__title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-gray-800);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
 .coords-row {
   display: flex;
   align-items: flex-end;
