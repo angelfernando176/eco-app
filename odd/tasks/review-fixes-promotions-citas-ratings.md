@@ -209,7 +209,118 @@ sincronización de calificaciones.
   mergeado directo a `main` (mismo criterio de urgencia ya autorizado por el
   usuario) y `apps/web` reconstruido.
 
+## Specs (continuación 3, pruebas del usuario tras instalar el APK con T11-T13)
+
+- S14 (mobile, fila Buscar/Buscar en otro lugar/Promociones): "Ninguno de
+  los 3 botones debería tener un margen (parece q la presencia del margen
+  hace que se pierda parte de la imagen)" — revisado `IconActionButton.tsx`
+  y `SearchScreen.tsx` línea por línea: no existe ningún `margin` en el
+  botón, solo `padding`+`gap` entre los tres; con el ancho típico (360dp) el
+  ícono de 72dp (T13) entra sin recortarse. **No reproducido ni corregido**:
+  sin una captura del problema real no hay evidencia para tocar código a
+  ciegas — pendiente de captura del usuario (ver L14).
+- S15 (mobile+web, promoción no visible): "veo una promoción activa [en
+  web], pero en app móvil al dar clic sobre el botón 'promosiones' NO
+  aparece ninguna promosión" + "En la pestaña 'Promociones' [del detalle del
+  negocio] no aparece la promoción que si esta activa en app web" —
+  investigado con datos reales de producción (solo lectura): la promoción
+  que la web mostraba "Activa" ya tenía `end_at` vencido hace 2 días; el
+  cliente móvil (`search_promotions_mobile`, `list_business_promotions_mobile`)
+  filtra correctamente por `now() between start_at and end_at`, así que NO
+  es un bug de móvil — la pestaña web mostraba "Activa" leyendo solo la
+  columna `status`, sin chequear la fecha, y su propio texto de ayuda
+  prometía una auto-desactivación que nunca se implementó. Ver T14.
+- S16 (web, Citas, Reprogramar): "aparece un error" —
+  `Could not find the function eco.reschedule_appointment_web(...) in the
+  schema cache` — confirmado con `supabase migration list --remote`: las
+  migraciones 0026 y 0027 (ya commiteadas desde T3/T6) nunca se habían
+  desplegado a producción, a diferencia de todas las anteriores. Ver T15.
+- S17 (mobile, Calificar): "Hice una calificación, pero no se ve en la app
+  web. Tampoco se ve en la app móvil" (repetido de S7/S9/T5) — reconfirmado
+  con evidencia dura: `select count(*) from eco.ratings` en producción = 0
+  filas, igual que la vez anterior pese al fix de reintento (T5) ya
+  incluido en el APK instalado. Investigación exhaustiva (ver T16): el APK
+  real embebe la URL de producción correcta; el código de
+  `services/sync.ts`/`syncLogic.ts`/`db/calificaciones.ts` no tiene ningún
+  bug visible (revisado línea por línea); una prueba en vivo contra
+  producción, replicando exactamente la llamada del cliente
+  (`register_mobile_user` → `submit_rating`, mismos roles/grants que usa la
+  app), insertó y persistió la calificación sin problema. **No reproducido
+  todavía en el dispositivo real de la usuaria** — causa sigue sin
+  confirmar, ver L15.
+
+## Tasks (continuación 3)
+
+- [x] T14 (S15) — Nueva migración `0028_promotions_expiry.sql`: función
+  `ECO.expire_promotions_if_lapsed(p_business_id)` (desactiva en bloque toda
+  promoción `status='active'` con `end_at <= now()` de ese negocio) + RPC
+  `ECO.list_business_promotions_web(p_business_id)` (resuelve el dueño por
+  `auth.uid()` vía `ECO.owns_business`, igual que
+  `reschedule_appointment_web`/0027; llama al expire antes de devolver
+  filas). Mismo patrón "al vuelo" ya usado para suscripciones
+  (`expire_subscription_if_lapsed`, 0019/0021) — no hay pg_cron disponible
+  en este proyecto. `apps/web/src/features/promotions/api.ts`:
+  `listPromotions()` pasa de un `select` directo a llamar esta RPC.
+  `PromotionsTab.tsx`: nueva función pura `promotionStatusLabel()` —
+  "Activa" / "Vencida" (si `endAt` ya pasó) / "Inactiva", en vez del
+  booleano `status==='active'` crudo. Test-first: `0028_promotions_expiry_test.sql`
+  (5 aserciones: dueño ajeno no puede listar, el dueño ve sus 2 promociones,
+  la vencida se auto-desactiva al listar, el cambio queda persistido en la
+  tabla —no solo en el resultado de la función—, la promoción vigente no se
+  toca). `supabase test db`: 270/270 PASS (local). `tsc --noEmit` +
+  `npm run build` en `apps/web`: OK. Desplegado a producción
+  (`supabase db push --remote --yes`, autorización explícita del usuario:
+  "Ambas" — etiqueta corregida + auto-desactivación real). Route: inline.
+  Risk: item 1 (migración sobre tabla existente, con UPDATE en bloque) —
+  cubierto con test pgTAP dedicado + verificación manual contra producción
+  tras el deploy.
+- [x] T15 (S16) — `supabase db push --remote --include-all --yes`
+  (autorización explícita del usuario) para las migraciones 0026
+  (`promotions_limit`) y 0027 (`appointments_web`, la que faltaba para
+  `reschedule_appointment_web`): ambas ya estaban commiteadas desde T3/T6
+  pero nunca se habían desplegado. Verificado con
+  `supabase migration list --remote` antes (remote vacío) y después
+  (remote poblado) del push. Route: inline. Risk: item 1 (aplicar
+  migraciones ya testeadas localmente, sin cambios de código) — mitigado:
+  ambas ya tenían test pgTAP propio pasando desde que se escribieron.
+- [ ] T16 (S17) — Investigación exhaustiva de por qué la calificación
+  nunca llega a producción pese al fix T5: descartada URL/entorno
+  incorrecto en el APK (bundle verificado, apunta al proyecto correcto);
+  descartado bug de backend (prueba en vivo contra producción con un
+  usuario móvil descartable: `register_mobile_user` + `submit_rating`
+  insertó y persistió correctamente, limpiado después); descartado bug
+  visible en el código cliente (sync.ts/syncLogic.ts/db/calificaciones.ts
+  revisados línea por línea, sin lógica que marque "sincronizado" sin una
+  respuesta exitosa real del servidor). **Pendiente**: reproducir en vivo
+  con la usuaria calificando desde su teléfono real mientras se observa la
+  tabla de producción en tiempo real — única forma de capturar la causa
+  real, que por descarte está en una condición específica del dispositivo
+  no visible desde el código fuente.
+- [ ] T17 (S14) — Pendiente de captura de pantalla del usuario para
+  diagnosticar el recorte de imagen reportado en los 3 botones; sin eso no
+  hay evidencia para tocar `IconActionButton.tsx`/`SearchScreen.tsx` de
+  nuevo sin arriesgar otra regresión no verificada.
+
 ## Log
+
+- L14 (verbatim, usuario, ronda de pruebas tras el APK con T11-T13):
+  "Ninguno de los 3 botones debería tener un margen (parece q la presencia
+  del margen hace que se pierda parte de la imagen) [...] En app web veo
+  una promosion activa, pero en app móvil al dar clic sobre el botón
+  'promosiones' NO aparece ninguna promosión [...] En la pestaña
+  'Promociones' no aparece la promoción que si esta activa en app web [...]
+  App web. Pestañas citas. Al intentar realizar una reprogramación aparece
+  un error [...] App móvil. Hice una calificación, pero no se ve en la app
+  web. Tampoco se ve en la app móvil al dar clic sobre el botón 'detalles
+  de calificación'. [...] Una vez mas me das a probar versiones
+  incompletas. Revisa y corrije." + captura del error de reprogramar.
+- L15 (decisiones del usuario tras el reporte de causas): autorizó
+  desplegar 0026+0027 ("Sí, desplegar las dos"); eligió "Ambas" para
+  promociones vencidas (etiqueta web corregida + auto-desactivación real);
+  para los botones, va a mandar una captura (pendiente); para el rating,
+  confirmó que tenía conexión y no vio ningún error al enviar (la app
+  mostró el mensaje de éxito), lo que descarta un fallo de red visible para
+  ella y hace más extraño el 0 filas en producción — ver T16.
 
 - L1 (verbatim, pedido original del usuario): "vamos a realizar unos cambios
   y correciones: app móvil. Al ingresar en la app, luego de dar clic en

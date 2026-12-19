@@ -10,6 +10,19 @@ import type { Promotion, PromotionInput } from './types'
 
 const DATE_TIME_FORMATTER = new Intl.DateTimeFormat('es-EC', { dateStyle: 'medium', timeStyle: 'short' })
 
+/**
+ * `status==='active'` always means currently within its date window: the
+ * server (list_business_promotions_web, 0028_promotions_expiry.sql)
+ * auto-expires any lapsed `active` row before returning it. This label stays
+ * defensive anyway, so a stale client never shows "Activa" for a promotion
+ * whose `end_at` already passed, and distinguishes "never activated"
+ * (Inactiva) from "its window ended" (Vencida) for the owner.
+ */
+function promotionStatusLabel(promotion: Pick<Promotion, 'status' | 'endAt'>): string {
+  if (promotion.status === 'active') return 'Activa'
+  return new Date(promotion.endAt) <= new Date() ? 'Vencida' : 'Inactiva'
+}
+
 const NO_SUBSCRIPTION_ACTIVATE_MESSAGE = (
   <div className="stack stack--sm">
     <p>
@@ -139,7 +152,7 @@ export default function PromotionsTab({ business, isAdmin, hasActiveSubscription
                   <div className="stack stack--sm promotion-card__info">
                     <div className="cluster" style={{ justifyContent: 'space-between' }}>
                       <strong>{productNameById.get(promotion.productId) ?? 'Producto eliminado'}</strong>
-                      <span className="tag">{promotion.status === 'active' ? 'Activa' : 'Inactiva'}</span>
+                      <span className="tag">{promotionStatusLabel(promotion)}</span>
                     </div>
                     <span className="field__hint">Código: {promotion.externalCode}</span>
                     <span className="field__hint">

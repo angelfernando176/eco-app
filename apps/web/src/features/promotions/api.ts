@@ -40,15 +40,20 @@ function mapPromotionRow(row: PromotionRow): Promotion {
   }
 }
 
+/**
+ * Lists this business's promotions via `list_business_promotions_web`
+ * (0028_promotions_expiry.sql) instead of a raw `select`: the RPC
+ * auto-expires any `status='active'` row whose `end_at` already passed
+ * before returning rows, so a vencida promotion never shows as "Activa"
+ * again (same lazy-expiry pattern as subscriptions). The RPC also resolves
+ * the owning business by `auth.uid()`, same safeguard as
+ * `reschedule_appointment_web`.
+ */
 export async function listPromotions(businessId: string): Promise<Promotion[]> {
   const client = requireClient()
-  const { data, error } = await client
-    .from('promotions')
-    .select('*')
-    .eq('business_id', businessId)
-    .order('created_at', { ascending: false })
+  const { data, error } = await client.rpc('list_business_promotions_web', { p_business_id: businessId })
   if (error) throw mapPromotionError(error)
-  return (data ?? []).map((row) => mapPromotionRow(row as PromotionRow))
+  return ((data ?? []) as PromotionRow[]).map((row) => mapPromotionRow(row))
 }
 
 /**
