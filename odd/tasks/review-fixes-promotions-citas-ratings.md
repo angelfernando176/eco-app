@@ -354,13 +354,18 @@ sincronización de calificaciones.
   pausar el diagnóstico (declinó conectar el teléfono por USB o revisar la
   hora del dispositivo) — pausa explícita, no investigación abandonada.
   **Estado al cerrar la sesión**: T14, T15, T17 completos, commiteados
-  (`b0a9d05`, `2821b1b`) y pusheados a `main`; build de APK
-  (`gradlew assembleRelease`) disparado en background para incluir el fix
-  de T17, sin confirmar su resultado todavía al momento de este
-  checkpoint. T16 (rating) queda abierto y pausado a pedido explícito del
-  usuario — retomar con `adb logcat` (conectar por USB + "Depuración USB")
-  cuando ella lo autorice, es el camino más rápido para ver la excepción
-  real del cliente.
+  (`b0a9d05`, `2821b1b`, docs `019f534`) y pusheados a `main`
+  (`git status` limpio, 0 commits de diferencia con `origin/main`). Build
+  de APK (`gradlew assembleRelease`) BUILD SUCCESSFUL (2m 59s), bundle
+  embebido verificado (`assets/index.android.bundle`, 1.71MB) y copiado a
+  `C:\data\data\apk\application-eco.apk` (80,116,700 bytes, sobrescribiendo
+  el anterior) — incluye el fix de botones T17 (T14/T15 son solo
+  backend+web, no requieren APK nuevo). **El usuario aún no instaló ni
+  confirmó visualmente este APK.** T16 (rating) queda abierto y pausado a
+  pedido explícito del usuario — retomar con `adb logcat` (conectar por USB
+  + "Depuración USB") cuando ella lo autorice, es el camino más rápido
+  para ver la excepción real del cliente; el bug separado del cálculo de
+  "tiempo restante" (25h33min) tampoco se tocó todavía.
 
 - L1 (verbatim, pedido original del usuario): "vamos a realizar unos cambios
   y correciones: app móvil. Al ingresar en la app, luego de dar clic en
