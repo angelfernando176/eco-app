@@ -585,3 +585,145 @@ sincronización de calificaciones.
   exactamente S10 (agrupación fecha/hora), S11 (ícono de ayuda suelto) y S12
   (imagen apilada en vez de a la derecha) — confirmado contra el código real
   y corregido en T10.
+
+## Specs (continuación 4, nueva sesión, APK con T17 ya instalado)
+
+- S18 (mobile, botones, seguimiento de S11/S14/T13/T17): "Revisa la razón
+  por la que aun siguen recortandose las imagenes de los botones (te
+  indique con flechas rojas la zona en que esta recortandose la imagen). La
+  altura de los botones 'am/pm' ya esta correcta" + captura con flechas
+  rojas sobre la parte superior de los íconos de 'Buscar en otro lugar' y
+  'Promociones' (el glifo de flecha y el megáfono/etiqueta '%').
+- S19 (web, pestaña Promociones, negocio sin suscripción): "estoy
+  revisando en la app web la pestaña promosiones y ahora nada aparece.
+  Deberia aparecer las promociones creadas (aunque esten desactivadas)" +
+  captura mostrando únicamente el banner de error "se requiere una
+  suscripción activa para desactivar una promoción" en vez de la lista.
+- S20 (reglas de suscripción para promociones, confirmación/endurecimiento):
+  "Sobre las restricciones para las promosiones en el caso de usuarios sin
+  suscripción se indico que: 'NO le permita borrar la promocion creada' y
+  'Solo podia crear una propoción por producto' (evidentemente sin
+  suscripción no permite el ingreso de nuevos productos)".
+
+## Tasks (continuación 4)
+
+- [x] T18 (S18) — Causa raíz real distinta de T17: las 3 imágenes fuente
+  (`imgs/{buscar,buscar-otro-lugar,promociones}.png`) son 512×512
+  perfectamente cuadradas y `resizeMode="contain"` en un contenedor
+  realmente cuadrado matemáticamente no puede recortar (como mucho deja
+  barras vacías, nunca corta contenido) — confirmado abriendo los 3 PNG
+  directamente. El problema real está en cómo `IconActionButton.tsx`
+  calculaba ese cuadrado: `aspectRatio: 1` combinado con `flex: 1` en un
+  hijo de fila (`buttonRow`, `SearchScreen.tsx`) es un caso límite conocido
+  de resolución de Yoga entre plataformas — en ciertos anchos de pantalla
+  el alto resuelto queda por debajo del ancho real, y como el `Image` llena
+  ese cuadrado al 100%/100% con la caja ya recortada, la parte superior del
+  arte (el glifo/flecha, el megáfono) queda fuera de la caja. Fix: se
+  reemplaza `aspectRatio` por una medición real con `onLayout` — se guarda
+  el ancho medido del propio `Pressable` en estado y se fija `height`
+  explícito (numérico) a ese mismo valor (o al piso de accesibilidad de
+  44dp, lo que sea mayor), eliminando por completo la resolución
+  CSS/Yoga del cuadrado: el alto nunca puede ser distinto del ancho porque
+  se asigna directamente, no se deriva. `tsc --noEmit` limpio en todo el
+  workspace; `npx tsx --test` 27/27 PASS (sin cambios de comportamiento en
+  lógica pura). Route: inline. Risk: item 6 (cambio puramente visual, sin
+  test de UI automático que lo cubra) — mitigado con el razonamiento
+  matemático anterior (una caja literal igual a su propio ancho medido no
+  tiene margen para un desajuste de aspecto) pero, igual que T11/T13,
+  **requiere confirmación visual real del usuario con el próximo APK**: no
+  hay forma de reproducir en este entorno el layout exacto de su
+  dispositivo. Spec: S18.
+- [x] T19 (S19, S20) — Causa raíz confirmada leyendo las migraciones:
+  `ECO.list_business_promotions_web` (0028) llama primero a
+  `ECO.expire_promotions_if_lapsed`, que hace `UPDATE ... SET
+  status='inactive'` en bloque para vencer promociones cuyo `end_at` ya
+  pasó. Ese `UPDATE` dispara el trigger `promotions_check_status_change`
+  (0025), que bloqueaba CUALQUIER transición a `inactive` sin suscripción
+  activa — incluida la del propio sistema, no solo un clic manual del
+  dueño. Un negocio sin suscripción con al menos una promoción vencida
+  veía esa excepción reventar el listado completo, y `PromotionsTab.tsx`
+  reemplaza toda la pestaña por el `Alert` de error cuando `loadError` no
+  es null — exactamente lo reportado. Fix (`0029_promotions_expiry_without_subscription.sql`):
+  el trigger ahora distingue el vencimiento automático (`old.end_at <=
+  now()`, siempre permitido, sin suscripción) de la desactivación manual
+  anticipada (sigue bloqueada sin suscripción, sin cambios). De paso
+  (S20, "NO le permita borrar"): la tabla solo tenía una política RLS
+  `for all` (0024) que técnicamente permitía un `DELETE` directo sin
+  chequear suscripción — ningún camino del cliente lo expone hoy (no hay
+  botón de borrar en `PromotionsTab.tsx` ni función de borrado en
+  `api.ts`), pero la regla escrita no estaba garantizada a nivel de base
+  de datos. Se agrega un trigger `BEFORE DELETE` con la misma regla (sin
+  la excepción de vencimiento: una promoción vencida tampoco se puede
+  borrar sin suscripción). Sobre "solo una promoción por producto": se
+  confirmó que la regla YA implementada (0026_promotions_limit.sql, S5 de
+  `promotions.md`, decisión explícita de una sesión anterior) es en
+  realidad más estricta de lo que el usuario describe: el plan free limita
+  a **1 promoción creada por negocio, de por vida** (cuenta todas las
+  filas sin importar su estado), no "1 por producto" — con el nuevo
+  bloqueo de borrado, un negocio free que ya usó su única promoción (aunque
+  ya haya vencido) nunca podrá crear otra sin suscribirse, lo cual es
+  consistente con "no se puede borrar" pero es una decisión de producto más
+  dura que "una por producto"; no se tocó esa regla (ya estaba deployada y
+  no fue señalada como rota) — **queda para que el usuario confirme si es
+  el comportamiento deseado o si prefiere "1 por producto" en vez de "1 de
+  por vida"**. Test-first: 5 pgTAP nuevos en
+  `0029_promotions_expiry_without_subscription_test.sql` — RED confirmado
+  moviendo la migración fuera (3/5 fallan reproduciendo exactamente el
+  error del usuario), GREEN tras aplicarla. `supabase test db`: 275/275
+  PASS (local, incluye toda la suite previa sin regresiones). `tsc
+  --noEmit` + `npm run build` en `apps/web`: OK (sin cambios de código web,
+  el bug era 100% de base de datos). Route: inline. Risk: item 1 (migración
+  con trigger sobre tabla existente + `UPDATE`/`DELETE` en bloque) —
+  cubierto con los 5 tests pgTAP dedicados (incluye regresión: la
+  desactivación manual sin suscripción sigue bloqueada). **Pendiente**:
+  autorización del usuario para desplegar a producción
+  (`supabase db push --remote`) y confirmar la decisión de "1 de por
+  vida" vs "1 por producto". Spec: S19, S20.
+- [x] T20 (S20, continuación) — El usuario eligió "1 por producto". Se
+  encontró que el plan free YA limita a 1 producto por negocio
+  (`enforce_products_limit`, 0020_plan_limits.sql), así que un negocio free
+  nunca llega a tener 2 productos por sí solo —confirma el parentético del
+  usuario ("sin suscripción no permite el ingreso de nuevos productos")—,
+  pero un negocio que SE SUSCRIBIÓ, creó varios productos, y luego perdió la
+  suscripción sí conserva esos productos (no se borran), así que la
+  diferencia entre "por negocio" y "por producto" es real para ese caso.
+  `0030_promotions_limit_per_product.sql`: `ECO.enforce_promotions_limit()`
+  ahora cuenta `where product_id = new.product_id` en vez de
+  `where business_id = new.business_id`. Test-first: 3 pgTAP nuevos en
+  `0030_promotions_limit_per_product_test.sql` (negocio con 2 productos que
+  pierde la suscripción) — RED confirmado (2/3 fallan: no dejaba crear la
+  1ra promoción del 2do producto), GREEN tras aplicar. `supabase test db`:
+  278/278 PASS (local, suite completa sin regresiones, incluye el test
+  existente de 0026 que sigue pasando sin cambios). Desplegado a producción
+  junto con T19 (`supabase db push --remote --include-all --yes`,
+  autorización explícita del usuario vía pregunta estructurada: "Sí,
+  desplegar ahora" + "Cambiar a '1 por producto'"): `{"migrations":
+  ["0029_promotions_expiry_without_subscription.sql",
+  "0030_promotions_limit_per_product.sql"],"message":"Finished supabase db
+  push."}`. Route: inline. Risk: item 1 (migración sobre tabla existente,
+  cambia el criterio de un trigger de límite ya usado en producción) —
+  cubierto con pgTAP dedicado + regresión explícita del caso ya cubierto por
+  0026. Spec: S20.
+- [x] T18-APK (APK) — `gradlew assembleRelease` BUILD SUCCESSFUL (3m 36s,
+  job en background), bundle JS embebido verificado (`assets/index.android.bundle`,
+  1,713,236 bytes) y copiado a `C:\data\data\apk\application-eco.apk`
+  (80,116,736 bytes, sobrescribiendo el anterior). Incluye Únicamente T18
+  (fix de recorte de íconos vía `onLayout`); T19/T20 son 100% backend, no
+  requieren APK nuevo. **Pendiente**: confirmación visual real del usuario
+  — el razonamiento matemático (caja = su propio ancho medido, sin
+  derivación CSS) es sólido pero, como T11/T13, no reemplaza ver el
+  resultado en el dispositivo real.
+
+## Log (continuación 4)
+
+- L17 (verbatim, usuario, nueva sesión): "Revisa la razón por la que aun
+  siguen recortandose las imagenes de los botones [captura] (te indique con
+  flechas rojas la zona en que esta recortandose la imagen). La altura de
+  los botones 'am/ pm' ya esta correta. Ahora, estoy revisando en la app
+  web la pestaña promosiones [captura] y ahora nada aparece. Deberia
+  aparecer las promociones creadas (aunque esten desactivadas). Sobre las
+  restricciones para las promosiones en el caso de usuarios sin
+  suscripción se indico que: 'NO le permita borrar la promocion creada' y
+  'Solo podia crear una propoción por producto' (evidentemente sin
+  suscripción no permite el ingreso de nuevos productos). Revisa y
+  corrije".
