@@ -1,4 +1,5 @@
-import { ActivityIndicator, Image, Pressable, StyleSheet, type ImageSourcePropType } from 'react-native'
+import { useCallback, useState } from 'react'
+import { ActivityIndicator, Image, Pressable, StyleSheet, type ImageSourcePropType, type LayoutChangeEvent } from 'react-native'
 import { colors, sizes } from '../theme'
 
 export interface IconActionButtonProps {
@@ -16,12 +17,28 @@ export interface IconActionButtonProps {
  */
 export function IconActionButton({ icon, label, onPress, disabled = false, loading = false }: IconActionButtonProps) {
   const isDisabled = disabled || loading
+  // `aspectRatio: 1` on a `flex: 1` row child (the previous approach) still
+  // let the rendered box end up shorter than it is wide on some devices,
+  // cropping the top of the baked-in artwork (reported again after the T17
+  // fix, which only removed an unrelated extra frame) — Yoga resolving
+  // `aspectRatio` together with `flex` in a row is a known cross-platform
+  // edge case. Measuring the box's own width via `onLayout` and setting an
+  // explicit numeric height from it sidesteps that resolution entirely: the
+  // box is a literal square (or the accessibility-floor height, whichever is
+  // taller), never a CSS-derived approximation `resizeMode="contain"` could
+  // disagree with.
+  const [side, setSide] = useState<number>(sizes.controlHeight)
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    const { width } = event.nativeEvent.layout
+    setSide(Math.max(width, sizes.controlHeight))
+  }, [])
 
   return (
     <Pressable
       onPress={onPress}
+      onLayout={handleLayout}
       disabled={isDisabled}
-      style={[styles.base, isDisabled && styles.disabled]}
+      style={[styles.base, { height: side }, isDisabled && styles.disabled]}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
@@ -32,19 +49,14 @@ export function IconActionButton({ icon, label, onPress, disabled = false, loadi
 
 // The icon images (apps/mobile/src/imgs/*.png, 512x512) each already draw their own complete
 // card: a colored rounded border, background and internal padding around the guide text/icon
-// are baked into the artwork (confirmed by opening the source files directly). Wrapping that
-// already-framed image in another bordered, padded box (the old `base` style below) doubled
-// the framing: the image's own margin shrank it to fit inside the component's extra padding,
-// then the component's border drew a second frame around that already-shrunk image — reported
-// by the user as part of the image looking lost inside an outer margin. The fix removes the
-// component's own border/background/padding entirely and lets the image fill the button edge
-// to edge at its native 1:1 aspect ratio, whatever width the 3-column row gives it; `minHeight`
-// stays only as an accessibility floor (44dp minimum touch target) for unusually narrow rows.
+// are baked into the artwork (confirmed by opening the source files directly). The component
+// has no border/background/padding of its own; the image fills the button edge to edge at its
+// native 1:1 aspect ratio. `height` is set explicitly per-instance (see `handleLayout` above)
+// instead of `aspectRatio` here, so `side` is always an exact pixel match for the image's
+// square box, whatever width the 3-column row gives it.
 const styles = StyleSheet.create({
   base: {
     flex: 1,
-    aspectRatio: 1,
-    minHeight: sizes.controlHeight,
     alignItems: 'center',
     justifyContent: 'center',
   },
