@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 // @ts-ignore TS5097: node's ESM loader needs the .ts extension to resolve this file directly; tsc forbids it otherwise.
-import { RATING_COMMENT_INFO_ALERT, RATING_DAILY_LIMIT_MESSAGE, describeSyncOutcome, hasRecentLocalRating, validateRatingInput } from './syncLogic.ts'
+import { RATING_COMMENT_INFO_ALERT, RATING_DAILY_LIMIT_MESSAGE, describeSyncOutcome, hasRecentLocalRating, isUnknownOrInactiveUserError, validateRatingInput } from './syncLogic.ts'
 
 test('validateRatingInput rejects an empty comment', () => {
   const error = validateRatingInput({ businessId: 'biz-1', rating: 5, comentario: '' })
@@ -83,4 +83,14 @@ test('describeSyncOutcome reports success when everything synced with no error',
 test('describeSyncOutcome reports offline when pending with no error', () => {
   const outcome = describeSyncOutcome({ ratingsPending: 1 })
   assert.equal(outcome.kind, 'offline')
+})
+
+test('isUnknownOrInactiveUserError recognizes the exact backend message', () => {
+  assert.equal(isUnknownOrInactiveUserError({ message: 'unknown or inactive mobile user' }), true)
+})
+
+test('isUnknownOrInactiveUserError ignores unrelated or partial messages', () => {
+  assert.equal(isUnknownOrInactiveUserError({ message: 'only one rating per business is allowed every 24 hours' }), false)
+  assert.equal(isUnknownOrInactiveUserError({ message: 'unknown business' }), false)
+  assert.equal(isUnknownOrInactiveUserError(new Error('network request failed')), false)
 })

@@ -128,6 +128,17 @@ export function isPermanentRejection(error: unknown): boolean {
   return typeof code === 'string' && code.length > 0 && !/network|fetch|timeout/i.test(errorMessage(error))
 }
 
+/**
+ * True for the exact error ECO.submit_rating/ECO.register_mobile_user raise when the cached
+ * `ingreso.remote_user_id` no longer matches an active row (deleted/recreated/deactivated on the
+ * server) — see supabase/migrations/0017_rating_limits.sql and 0005_mobile.sql. This is the same
+ * stale-local-id symptom already fixed for appointments in odd/tasks/citas-fixes-round2.md T7;
+ * the sync layer uses this to trigger the same repair-and-retry for ratings.
+ */
+export function isUnknownOrInactiveUserError(error: unknown): boolean {
+  return errorMessage(error) === 'unknown or inactive mobile user'
+}
+
 export function mapSyncErrorToSpanish(error: unknown): string {
   const message = errorMessage(error)
   if (/network|fetch|timeout/i.test(message)) {

@@ -806,6 +806,69 @@ sincronización de calificaciones.
   bypass temporal de rating), T23 (3 imágenes nuevas de íconos). Pendiente:
   confirmación visual del usuario en dispositivo real.
 
+## Specs (continuación 7)
+
+- S24 (mobile, Calificar, T16 por fin reproducido): el usuario envió una
+  captura real del error que venía causando que las calificaciones nunca
+  llegaran a producción (T16): "No se pudo sincronizar: unknown or
+  inactive mobile user" al tocar "Enviar calificación".
+
+## Tasks (continuación 7)
+
+- [x] T24 (S24, cierra T16) — Causa raíz confirmada: es el MISMO bug ya
+  encontrado y arreglado solo para citas en
+  `odd/tasks/citas-fixes-round2.md` T7 ("reparación de `remote_user_id`
+  cacheado"), pero nunca generalizado. `ingreso.remote_user_id`
+  (SQLite local) se escribe una sola vez al registrarse
+  (`services/sync.ts::runSync`, `marcarIngresoSincronizado`) y nunca se
+  vuelve a pedir mientras exista un valor cacheado, aunque ese valor haya
+  quedado inválido en el servidor (fila borrada/recreada/desactivada). En
+  el loop de envío de calificaciones, `isPermanentRejection` clasifica
+  'unknown or inactive mobile user' como rechazo permanente (tiene código
+  Postgres, no es de red) — el loop NO corta pero tampoco marca la
+  calificación como sincronizada: queda pendiente para siempre, reintentada
+  en cada sync con el MISMO id muerto, fallando idénticamente cada vez. El
+  fix T5 (reintentar `syncPending()` al abrir "Detalles de calificación")
+  solo hacía que el mismo error se repitiera visible en vez de quedar
+  oculto tras el mensaje genérico "se enviará cuando haya conexión" — por
+  eso recién ahora apareció el mensaje real en pantalla.
+  Fix (`services/sync.ts`): nueva `repairMobileUserId(ingreso)`, mismo
+  patrón que `CitasTab.tsx::tryRepairMobileUserId` (T7) pero a nivel de
+  `sync.ts` para que beneficie a calificaciones (y a futuro, a cualquier
+  otro consumidor de `remote_user_id`, no solo citas): si el dispositivo
+  tiene cuenta con email/clave guardados, reautentica con
+  `verifyAccount()` para recuperar el MISMO id de usuario; si es anónimo
+  (sin cuenta, solo primer acceso), no hay otra identidad que recuperar,
+  así que registra una nueva vía `register_mobile_user`. En el loop de
+  calificaciones: al detectar `isUnknownOrInactiveUserError` (nueva función
+  pura en `syncLogic.ts`, matching exacto del string que lanza el backend),
+  se intenta la reparación UNA sola vez por corrida de sync (no una vez por
+  calificación pendiente, para no bombardear `verifyAccount`/`register`), se
+  persiste el id reparado (`marcarIngresoSincronizado`) y se reintenta esa
+  misma calificación con el id nuevo antes de pasar a la siguiente. El resto
+  del comportamiento (rechazo permanente de otro tipo, falla de red) queda
+  intacto. Test-first: `isUnknownOrInactiveUserError` cubierta en
+  `syncLogic.test.ts` (reconoce el mensaje exacto, ignora mensajes parecidos
+  o de red). `tsc --noEmit` limpio en todo el workspace; `npx tsx --test` en
+  `apps/mobile`: 29/29 PASS (sin cambios de comportamiento en el resto de la
+  lógica pura). `sync.ts`/`repairMobileUserId` en sí no tiene test unitario
+  dedicado (igual que el resto de `runSync`, que ya dependía del cliente
+  real de Supabase sin mock — gap preexistente, no de este cambio). Route:
+  inline. Risk: item 1 (cambia cómo se resuelve la identidad del usuario
+  móvil contra datos de producción) — mitigado: solo se activa ante el
+  rechazo explícito del servidor (nunca reemplaza un id válido), como
+  máximo 1 intento de reparación por corrida, y reusa exactamente el mismo
+  mecanismo de reautenticación (`verifyAccount`) ya en producción desde T7
+  para citas. Spec: S24. **Pendiente**: requiere un APK nuevo para que el
+  usuario lo pruebe.
+
+## Log (continuación 6)
+
+- L20 (verbatim, usuario, captura real del error): "No se pudo sincronizar:
+  unknown or inactive mobile user" al enviar una calificación desde el APK
+  ya instalado (incluye T22, el bypass temporal del límite de 24h) —
+  dispara T24, que finalmente cierra T16.
+
 ## Log (continuación 5)
 
 - L18 (verbatim, usuario): "Antes de hacer commit, pushear; vamos a
