@@ -859,8 +859,14 @@ sincronización de calificaciones.
   rechazo explícito del servidor (nunca reemplaza un id válido), como
   máximo 1 intento de reparación por corrida, y reusa exactamente el mismo
   mecanismo de reautenticación (`verifyAccount`) ya en producción desde T7
-  para citas. Spec: S24. **Pendiente**: requiere un APK nuevo para que el
-  usuario lo pruebe.
+  para citas. Spec: S24.
+- [x] T24-APK (APK) — `gradlew assembleRelease` BUILD SUCCESSFUL (7m 53s,
+  job en background), bundle JS embebido verificado (`assets/
+  index.android.bundle`, 1,713,980 bytes) y copiado a
+  `C:\data\data\apk\application-eco.apk` (80,117,852 bytes, sobrescribiendo
+  el anterior). Incluye el fix de T24 (repair-and-retry de
+  `remote_user_id`). Pendiente: confirmación real del usuario instalando
+  este APK y calificando de nuevo.
 
 ## Log (continuación 6)
 
