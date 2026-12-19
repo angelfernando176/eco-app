@@ -798,6 +798,13 @@ sincronización de calificaciones.
   anteriores) reemplazadas tal cual las entregó el usuario; ningún cambio
   de código (el componente ya usa esas rutas, T18 ya corrige el cálculo de
   altura). Route: inline (reemplazo de asset, sin lógica). Risk: none.
+- [x] T23-APK (APK) — `gradlew assembleRelease` BUILD SUCCESSFUL (11m 9s,
+  job en background), bundle JS embebido verificado (`assets/
+  index.android.bundle`, 1,713,052 bytes) y copiado a
+  `C:\data\data\apk\application-eco.apk` (80,116,956 bytes, sobrescribiendo
+  el anterior). Incluye T21 (web, no requiere APK), T22 (backend+mobile
+  bypass temporal de rating), T23 (3 imágenes nuevas de íconos). Pendiente:
+  confirmación visual del usuario en dispositivo real.
 
 ## Log (continuación 5)
 
