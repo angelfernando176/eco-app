@@ -94,3 +94,9 @@ test('isUnknownOrInactiveUserError ignores unrelated or partial messages', () =>
   assert.equal(isUnknownOrInactiveUserError({ message: 'unknown business' }), false)
   assert.equal(isUnknownOrInactiveUserError(new Error('network request failed')), false)
 })
+
+test('isUnknownOrInactiveUserError also recognizes the three T25 diagnostic messages (0032)', () => {
+  assert.equal(isUnknownOrInactiveUserError({ message: 'diag T16: mobile user id xyz does not exist in ECO.users' }), true)
+  assert.equal(isUnknownOrInactiveUserError({ message: 'diag T16: id xyz exists but is not a mobile account (type=1)' }), true)
+  assert.equal(isUnknownOrInactiveUserError({ message: 'diag T16: mobile user xyz exists but is not active (status=inactive)' }), true)
+})

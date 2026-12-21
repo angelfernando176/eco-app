@@ -129,14 +129,21 @@ export function isPermanentRejection(error: unknown): boolean {
 }
 
 /**
- * True for the exact error ECO.submit_rating/ECO.register_mobile_user raise when the cached
- * `ingreso.remote_user_id` no longer matches an active row (deleted/recreated/deactivated on the
- * server) — see supabase/migrations/0017_rating_limits.sql and 0005_mobile.sql. This is the same
- * stale-local-id symptom already fixed for appointments in odd/tasks/citas-fixes-round2.md T7;
- * the sync layer uses this to trigger the same repair-and-retry for ratings.
+ * True for the error ECO.submit_rating raises when the cached `ingreso.remote_user_id` no longer
+ * matches an active row (deleted/recreated/deactivated on the server) — see
+ * supabase/migrations/0017_rating_limits.sql and 0005_mobile.sql. This is the same stale-local-id
+ * symptom already fixed for appointments in odd/tasks/citas-fixes-round2.md T7; the sync layer
+ * uses this to trigger the same repair-and-retry for ratings.
+ *
+ * 0032_temp_diagnose_inactive_mobile_user.sql (T25, TEMPORARY) splits the original single message
+ * into three ('...does not exist...', '...is not a mobile account...', '...is not active...') to
+ * find out WHICH case is actually happening in production; all three still mean "this id is no
+ * good, try to repair it", so all three (prefixed `diag T16:`) are matched here too. Revert this
+ * check back to the single exact-string match when 0032 itself is reverted.
  */
 export function isUnknownOrInactiveUserError(error: unknown): boolean {
-  return errorMessage(error) === 'unknown or inactive mobile user'
+  const message = errorMessage(error)
+  return message === 'unknown or inactive mobile user' || message.startsWith('diag T16:')
 }
 
 export function mapSyncErrorToSpanish(error: unknown): string {

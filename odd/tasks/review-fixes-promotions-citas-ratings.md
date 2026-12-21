@@ -868,6 +868,76 @@ sincronización de calificaciones.
   `remote_user_id`). Pendiente: confirmación real del usuario instalando
   este APK y calificando de nuevo.
 
+## Specs (continuación 8)
+
+- S25 (T24 NO resolvió el problema real): el usuario instaló el APK con
+  T24 y calificó de nuevo — **mismo mensaje exacto**: "No se pudo
+  sincronizar: unknown or inactive mobile user". El repair-and-retry de
+  T24 no arregló nada en la práctica.
+
+## Tasks (continuación 8)
+
+- [x] T25 (S25) — VERIFICADO Y DESPLEGADO A PRODUCCIÓN, PENDIENTE DE CONFIRMACIÓN REAL DEL USUARIO CON EL APK. Diagnóstico de por qué
+  T24 no funcionó: `repairMobileUserId` devolvía `string | null`, así que
+  si la reparación fallaba, el código caía al mismo `pushError =
+  mapSyncErrorToSpanish(err)` de SIEMPRE — indistinguible, en pantalla, de
+  que el repair nunca se hubiera intentado. Es decir: es muy probable que
+  el repair SÍ se haya ejecutado y haya fallado en silencio, sin que
+  hubiera forma de saber por qué.
+  Cambios hechos (sin verificar aún con `supabase test db`, ver abajo):
+  (a) `repairMobileUserId` ahora devuelve `{ok:true,userId} |
+  {ok:false,reason}` y el motivo exacto de la falla (cuenta
+  guardada inválida vs. `register_mobile_user` falló con tal error) se
+  agrega al mensaje mostrado en pantalla, entre corchetes `[T16 diag: ...]`;
+  (b) nueva migración TEMPORAL de diagnóstico
+  `0032_temp_diagnose_inactive_mobile_user.sql`: separa el único mensaje
+  genérico de `ECO.submit_rating` en 3 causas distintas — id que no existe
+  en absoluto, id que existe pero no es cuenta móvil (`type<>2`), o id
+  móvil que existe pero está desactivado (`status<>'active'`) — para saber
+  por fin CUÁL de las 3 es, en vez de seguir adivinando; (c)
+  `isUnknownOrInactiveUserError` actualizada para reconocer también los 3
+  mensajes nuevos (prefijo `diag T16:`), si no el repair de T24 dejaría de
+  dispararse. Test-first: `0032_temp_diagnose_inactive_mobile_user_test.sql`
+  (5 asserts: las 3 causas distintas + regresión de usuario activo real +
+  regresión de negocio inexistente) y 3 tests nuevos en
+  `syncLogic.test.ts` para el matching de los mensajes `diag T16:`.
+  Docker se había roto la sesión anterior (motor WSL2 `docker-desktop`
+  quedó "Stopped"); el usuario reinició su PC. Esta sesión: Docker Desktop
+  se reinició sin problema, y se corrió la verificación completa: `supabase
+  db reset` aplicó 0001-0032 limpio; `supabase test db`: **287/287 PASS**
+  (Files=22, incluye los 5 asserts nuevos de 0032, 0 regresiones); `npm run
+  typecheck --workspaces`: limpio (mobile/web/shared); `npx tsx --test` en
+  `apps/mobile`: 30/30 PASS. Con autorización explícita del usuario,
+  se corrió `supabase db push --remote --yes`: desplegó 0031 (nunca se
+  había desplegado pese a estar documentada en T22/L19 — otro caso del
+  mismo patrón de "trabajo hecho localmente pero no commiteado/desplegado"
+  que ya había aparecido antes en L19) y 0032 juntas; `migration list
+  --remote` confirma ambas en remoto. Luego commiteado (sync.ts,
+  syncLogic.ts, syncLogic.test.ts, 0032 + su test, este documento), SIN
+  pushear a git todavía (el usuario pidió expresamente reservar el push
+  para después de confirmar probando el APK).
+  **SIGUE PENDIENTE, en este orden**: (1) generar APK nuevo, verificar
+  bundle, copiar al destino fijo; (2) pedirle al usuario que vuelva a
+  calificar e instale el APK, y esta vez mande el mensaje de error
+  completo tal cual aparece en pantalla (va a ser mucho más específico que
+  antes, con prefijo `diag T16:`); (3) si confirma que funciona, recién
+  ahí `git push`. NO declarar esto resuelto hasta tener esa confirmación
+  real — ya van dos veces que se dio por resuelto sin serlo (T16 original,
+  T24), el usuario está justificadamente molesto por eso. Route: inline.
+  Risk: item 1 (migraciones sobre función de producción que ya tiene datos
+  reales dependiendo de ella) — mitigación: test pgTAP dedicado corrido en
+  GREEN antes de desplegar, cambios son solo de mensajes de error y de un
+  límite temporal (ninguna lógica de negocio nueva permanente).
+
+## Log (continuación 7)
+
+- L21 (checkpoint de sesión, reinicio de PC para arreglar Docker): ver T25
+  arriba para el estado exacto. Nada de T25 está commiteado todavía
+  (queda en el working tree, no se pierde con el reinicio de PC, solo con
+  un `git clean`/`checkout` explícito que nadie pidió). El usuario sigue,
+  con razón, sin confirmar que las calificaciones lleguen a producción:
+  NO decir "resuelto" hasta la confirmación real del punto (5) de arriba.
+
 ## Log (continuación 6)
 
 - L20 (verbatim, usuario, captura real del error): "No se pudo sincronizar:

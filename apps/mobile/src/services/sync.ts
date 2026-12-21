@@ -21,6 +21,8 @@ export interface SyncResult {
 
 let inFlight: Promise<SyncResult> | null = null
 
+export type RepairResult = { ok: true; userId: string } | { ok: false; reason: string }
+
 /**
  * The cached `ingreso.remote_user_id` can go stale the same way
  * odd/tasks/citas-fixes-round2.md T7 found for appointments: it is written once
@@ -32,24 +34,35 @@ let inFlight: Promise<SyncResult> | null = null
  * email/password to recover the SAME account's current id, or, if this device
  * never created an account (anonymous first-access only), register a fresh one
  * — there is no other identity to recover for an anonymous user.
+ *
+ * DIAGNOSTIC (T25): the first shipped version of this repair returned only
+ * `string | null`, so a repair failure was shown to the user as the exact
+ * same unhelpful backend message as before the fix existed — indistinguishable
+ * from the repair never running at all. This now reports WHY it failed, so the
+ * on-screen error (see sync.ts below) can finally tell us the real cause
+ * instead of us having to guess again.
  */
-async function repairMobileUserId(ingreso: Ingreso): Promise<string | null> {
+async function repairMobileUserId(ingreso: Ingreso): Promise<RepairResult> {
   if (ingreso.email && ingreso.password) {
     const result = await verifyAccount(ingreso.email, ingreso.password)
-    if (!result.ok) return null
+    if (!result.ok) {
+      return { ok: false, reason: 'la cuenta guardada (correo/clave) no pudo validarse (eco-mobile-verify-account devolvió ok:false)' }
+    }
     marcarIngresoSincronizado(ingreso.id, result.userId)
-    return result.userId
+    return { ok: true, userId: result.userId }
   }
 
-  if (!supabase) return null
+  if (!supabase) return { ok: false, reason: 'sin cliente de Supabase configurado' }
   const { data, error } = await supabase.rpc('register_mobile_user', {
     p_first_name: ingreso.nombre,
     p_age_range: ingreso.rangoEdad,
   })
-  if (error) return null
+  if (error) {
+    return { ok: false, reason: `register_mobile_user falló: ${mapSyncErrorToSpanish(error)}` }
+  }
   const newId = data as string
   marcarIngresoSincronizado(ingreso.id, newId)
-  return newId
+  return { ok: true, userId: newId }
 }
 
 /**
@@ -141,11 +154,11 @@ async function runSync(): Promise<SyncResult> {
       // retry this same rating with the repaired id before giving up on it.
       if (isUnknownOrInactiveUserError(err) && !repairAttempted) {
         repairAttempted = true
-        const repairedId = await repairMobileUserId(ingreso)
-        if (repairedId) {
-          remoteUserId = repairedId
+        const repair = await repairMobileUserId(ingreso)
+        if (repair.ok) {
+          remoteUserId = repair.userId
           try {
-            const retryPayload = buildRatingPayload(repairedId, {
+            const retryPayload = buildRatingPayload(repair.userId, {
               businessId: pendiente.businessId,
               rating: pendiente.rating,
               comentario: pendiente.comentario,
@@ -156,11 +169,18 @@ async function runSync(): Promise<SyncResult> {
             ratingsSynced += 1
             continue
           } catch (retryErr) {
-            pushError = mapSyncErrorToSpanish(retryErr)
+            // DIAGNOSTIC (T25): show both the original rejection and why the repaired id still
+            // failed, instead of just repeating the original message as if nothing was tried.
+            pushError = `${mapSyncErrorToSpanish(retryErr)} [T16 diag: reparado a ${repair.userId}, también rechazado]`
             if (!isPermanentRejection(retryErr)) break
             continue
           }
         }
+        // DIAGNOSTIC (T25): the repair itself could not even get a candidate id to retry with —
+        // surface why, so this is no longer indistinguishable from "the repair never ran".
+        pushError = `${mapSyncErrorToSpanish(err)} [T16 diag: reparación automática falló — ${repair.reason}]`
+        if (!isPermanentRejection(err)) break
+        continue
       }
       pushError = mapSyncErrorToSpanish(err)
       // A server rejection of this one rating must not block the others; a network failure
