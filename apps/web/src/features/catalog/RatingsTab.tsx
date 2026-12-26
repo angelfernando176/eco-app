@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, ConfirmDialog } from '../../ui'
+import { Alert, ConfirmDialog, IconButton } from '../../ui'
+import { TrashIcon } from '../../ui/icons'
 import type { BusinessTabProps } from '../businesses/tabTypes'
 import { deleteRating, listRatings } from '../ratings/api'
 import type { Rating } from '../ratings/types'
@@ -80,27 +81,31 @@ export default function RatingsTab({ business, isAdmin }: BusinessTabProps) {
           {ratings.map((rating) => {
             const canDelete = isAdmin || isNegative(rating.rating)
             return (
+              // Compact row per the user's mockup: rating + comment inline on the left, a
+              // small trash-icon button and the date stacked on the right (replaces the
+              // previous stacked layout with a full-width "Eliminar" button below).
               <div key={rating.id} className="card">
                 <div className="product-card__header">
-                  <h3 className="product-card__name">{rating.rating} / 5</h3>
-                  <span className="field__hint">{DATE_FORMATTER.format(new Date(rating.createdAt))}</span>
-                </div>
-
-                {rating.comment && <p>{rating.comment}</p>}
-
-                <div className="cluster">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={!canDelete}
-                    title={!canDelete ? 'Solo se pueden eliminar calificaciones de 1 a 3 estrellas.' : undefined}
-                    onClick={() => {
-                      setDeleteError(null)
-                      setDeletingRating(rating)
-                    }}
-                  >
-                    Eliminar
-                  </Button>
+                  <p className="product-card__name">
+                    {rating.rating} / 5{rating.comment ? `  ${rating.comment}` : ''}
+                  </p>
+                  <div className="stack stack--sm" style={{ alignItems: 'flex-end' }}>
+                    <IconButton
+                      icon={<TrashIcon />}
+                      label={
+                        canDelete
+                          ? 'Eliminar calificación'
+                          : 'Solo se pueden eliminar calificaciones de 1 a 3 estrellas.'
+                      }
+                      danger
+                      disabled={!canDelete}
+                      onClick={() => {
+                        setDeleteError(null)
+                        setDeletingRating(rating)
+                      }}
+                    />
+                    <span className="field__hint">{DATE_FORMATTER.format(new Date(rating.createdAt))}</span>
+                  </div>
                 </div>
               </div>
             )

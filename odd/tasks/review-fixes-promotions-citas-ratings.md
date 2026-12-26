@@ -1208,3 +1208,38 @@ sincronización de calificaciones.
 - [x] T27-T30-VERIFIED — `npm run typecheck --workspaces`: limpio.
   `npx tsx --test` en apps/mobile: 37/37 PASS (incluye los 4 de T27 y los
   3 de T29). `npm run build` en apps/web: OK (vite build sin errores).
+
+## Log (continuación 11)
+
+- L26 (verbatim, usuario, tras probar el deploy de T30): "Aun me das a
+  probar opciones incompletas. En la app web debe cambiar los aspectos:
+  de esto [Image#3] a esto [Image#4]" — correcto: T30 solo tocó el texto
+  del resumen superior, dejó sin tocar la fila de cada calificación
+  individual, que en el mockup original (Image#2) ya mostraba un diseño
+  compacto (calificación+comentario en una línea, ícono de basurero en la
+  esquina) distinto al botón "Eliminar" completo que tenía el código.
+  Dispara S31.
+
+## Specs (continuación 11)
+
+- S31 (web, Calificaciones, fila por calificación individual): cambiar de
+  diseño apilado (número/5 arriba, comentario abajo, botón "Eliminar" de
+  ancho completo debajo, fecha arriba a la derecha) a diseño compacto
+  (Image#4): calificación y comentario en una sola línea a la izquierda,
+  ícono de basurero solo-ícono en la esquina superior derecha, fecha debajo
+  del ícono, también a la derecha.
+
+## Tasks (continuación 12)
+
+- [x] T31 (S31) — `RatingsTab.tsx`: reemplaza el botón "Eliminar" (ancho
+  completo, texto) por `IconButton` + `TrashIcon` (mismo patrón ya usado
+  en `BusinessListPage.tsx`/`UserListPage.tsx` para acciones de borrado),
+  manteniendo `danger`/`disabled` según `canDelete` (1-3 estrellas o
+  admin) y el tooltip explicativo cuando está deshabilitado. Calificación
+  y comentario pasan a una sola línea (`product-card__header` ya hace
+  `justify-content: space-between`, sin CSS nuevo). Sin cambios de lógica
+  (misma condición `canDelete`, mismo `deleteRating`/`ConfirmDialog`).
+  Route: inline. Risk: none (solo marcado/estilo, reutiliza componentes
+  y CSS existentes, sin lógica de negocio nueva que testear).
+- [x] T31-VERIFIED — `npm run build` en apps/web: OK (`tsc --noEmit` +
+  `vite build` sin errores).
