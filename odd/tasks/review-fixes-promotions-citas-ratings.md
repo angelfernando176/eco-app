@@ -1243,3 +1243,48 @@ sincronización de calificaciones.
   y CSS existentes, sin lógica de negocio nueva que testear).
 - [x] T31-VERIFIED — `npm run build` en apps/web: OK (`tsc --noEmit` +
   `vite build` sin errores).
+
+## Log (continuación 12)
+
+- L27 (verbatim, usuario): "Ahora necesitamos iniciar la revisión de las
+  opciones implementadas, pero desde el rol administrador. Cambia mi tipo
+  de usuario para que sea Administrador" — confirmó que la cuenta es la
+  de negocio "Panaderia Loja" usada en toda esta sesión, y autorizó
+  explícitamente (segunda pregunta, SQL exacto mostrado) ejecutar el
+  UPDATE en producción.
+
+## Specs (continuación 12)
+
+- S32 (seguridad, producción): otorgar rol Administrador (web) a la
+  cuenta de Auth de `angelfernando176@gmail.com` para poder revisar las
+  opciones implementadas desde esa vista.
+
+## Tasks (continuación 13)
+
+- [x] T32 (S32) — `isAdmin` en la web depende de
+  `session.user.app_metadata.role === 'admin'` (Supabase Auth, NO una
+  tabla propia — `useProfile.ts`). Verificado con lectura explícita antes
+  de escribir (`supabase db query --remote --read-only`): el
+  `owner_id` del negocio "Panaderia Loja" (`representative_email`
+  angelfernando176@gmail.com) es un id de `eco.users` (type=1), DISTINTO
+  del id real en `auth.users` para ese mismo correo — se confirmó el id
+  correcto de Auth (`dfe4afa7-ea3e-4762-9ed8-dcf26d51fa99`) antes de
+  tocar nada, para no arriesgar la cuenta equivocada. UPDATE ejecutado
+  (`supabase db query --remote --yes`, fuera del flujo de migraciones,
+  con autorización explícita del usuario sobre el SQL exacto):
+  `auth.users.raw_app_meta_data` pasa de `{"provider":"email",
+  "providers":["email"]}` a agregar `"role":"admin"` (merge con `||`,
+  sin tocar otras claves). Confirmado por el `returning` de la query.
+  PENDIENTE: el usuario debe cerrar sesión y volver a entrar (web y
+  móvil) para que el JWT activo incluya el claim nuevo.
+  **Cómo revertir** (si hace falta quitar el rol): `update auth.users
+  set raw_app_meta_data = raw_app_meta_data - 'role' where id =
+  'dfe4afa7-ea3e-4762-9ed8-dcf26d51fa99'` vía `supabase db query
+  --remote --yes`. Route: inline (sin delegar, directriz
+  `eco-directriz-no-delegar-subagentes-claude-bridge`; tampoco aplica
+  Writer rule, es una sola mutación de datos, no código). Risk: item 2
+  (seguridad/permisos — otorga rol administrador en producción) —
+  mitigado: cuenta confirmada con lectura explícita antes de escribir (no
+  se asumió ningún id), autorización explícita del usuario sobre el SQL
+  exacto antes de ejecutar, cambio acotado a una sola clave JSON
+  reversible con un comando documentado arriba.
