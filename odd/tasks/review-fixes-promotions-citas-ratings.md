@@ -929,6 +929,170 @@ sincronización de calificaciones.
   GREEN antes de desplegar, cambios son solo de mensajes de error y de un
   límite temporal (ninguna lógica de negocio nueva permanente).
 
+## Specs (continuación 9)
+
+- S26 (T16, causa raíz real y definitiva): el usuario instaló el APK con T25
+  (diagnóstico) y probó calificar de nuevo. Mensaje exacto en pantalla:
+  "No se pudo sincronizar: diag T16: id 4d8d0ecc-a42b-496d-91f5-407c7a014cae
+  exists but is not a mobile account (type=1)". Esto reveló la causa real:
+  el dispositivo móvil se autenticó con el mismo correo de una cuenta de
+  negocio/admin (type=1), porque `eco-mobile-verify-account` resuelve
+  primero cuentas de Supabase Auth (web/admin) antes que cuentas móviles —
+  a propósito, para que un dueño/admin pueda usar la app móvil con su mismo
+  correo. Pero `ECO.submit_rating` exigía `type = 2` exclusivamente, algo
+  que `ECO.request_appointment_mobile` (0023) nunca exigió (solo
+  `status = 'active'`). Decisión explícita del usuario (pregunta de 2
+  opciones): "Permitir que dueños/admin califiquen" — ampliar
+  `submit_rating` para aceptar cualquier usuario activo, alineándolo con
+  citas.
+
+## Tasks (continuación 9)
+
+- [x] T26 (S26) — IMPLEMENTADO, PENDIENTE DE VERIFICACIÓN AUTOMATIZADA Y
+  CONFIRMACIÓN REAL DEL USUARIO. Nueva migración
+  `0033_allow_business_owner_rating.sql`: `ECO.submit_rating` ya no exige
+  `type = 2`, solo que el id exista y esté `status = 'active'` (type 1 o 2).
+  Revierte el desglose de 3 mensajes de 0032 a un único mensaje final
+  ('unknown or inactive mobile user'), ya cumplido su propósito de
+  diagnóstico. El bypass temporal del límite de 24h (0031) queda intacto,
+  sin tocar — decisión separada, todavía pendiente. Test-first:
+  `0033_allow_business_owner_rating_test.sql` (5 asserts: el fix en sí —
+  type=1 activo puede calificar —, regresión type=2 activo, id inexistente,
+  cuenta desactivada, negocio inexistente) y `0032_..._test.sql` actualizado
+  (su aserción #2 pasa de `throws_like` a `lives_ok`, ya que el caso que
+  diagnosticaba ahora es válido). Cliente: `syncLogic.ts`
+  (`isUnknownOrInactiveUserError`) revertido al match de mensaje único (sin
+  el prefijo `diag T16:`), con su test actualizado en `syncLogic.test.ts`.
+  Pendiente en este orden: (1) `supabase db reset && supabase test db`
+  (confirmar GREEN, 0 regresiones); (2) `npm run typecheck --workspaces` +
+  `npx tsx --test`; (3) `supabase db push --remote --yes` con autorización
+  explícita; (4) build de APK nuevo (necesario: cambia el cliente); (5) que
+  el usuario pruebe con su cuenta de negocio y confirme. Route: inline (no
+  delegado, ver directriz `eco-directriz-no-delegar-subagentes-claude-bridge`).
+  Risk: item 3 (cambia el contrato de `ECO.submit_rating`, ya consumido en
+  producción) — mitigado: decisión explícita del usuario vía pregunta de 2
+  opciones, la ampliación alinea el comportamiento con
+  `request_appointment_mobile` (ya en producción desde 0023 con el mismo
+  patrón permisivo), test pgTAP dedicado antes de desplegar, sin tocar el
+  límite de 24h (fuera de alcance de esta decisión).
+- [x] T26-VERIFIED (T26) — `supabase db reset && supabase test db`:
+  292/292 PASS (Files=23, incluye los 5 asserts de 0033 y el 0032
+  actualizado). `npm run typecheck --workspaces`: limpio. `npx tsx --test`
+  en apps/mobile: 30/30 PASS. `supabase db push --remote --yes` (con
+  autorización explícita del usuario vía ask_user_choice): 0033 desplegada
+  a producción, confirmada en `migration list --remote` (local y remoto
+  coinciden hasta 0033). `gradlew assembleRelease` BUILD SUCCESSFUL,
+  bundle verificado, copiado a `C:\data\data\apk\application-eco.apk`
+  (reconstruido una 2da vez a pedido del usuario, mismo contenido, sin
+  cambios de código entre ambos builds).
+
+## Specs (continuación 10, el usuario probó T26 en producción)
+
+- S27 (mobile, Calificar, bug nuevo encontrado al probar T26): al enviar
+  una calificación aparece "No se pudo sincronizar: comment is required",
+  pero la calificación SÍ se guarda en el servidor (visible en la web:
+  8 calificaciones, la última con comentario "Prueba"). Debería mostrar
+  "Su calificación fue guardada" (éxito), no un error.
+- S28 (mobile, Calificar, cabecera con datos incorrectos al momento de la
+  prueba): (a) indicaba 9 calificaciones existiendo realmente 8; (b) el
+  promedio mostraba 4.4 en vez del real 4.8. Diagnóstico (ver T27-DIAG):
+  no es un bug de caché — `business_rating_summary` (0005_mobile.sql) es
+  una consulta agregada en vivo, sin caché ni vista materializada; la
+  diferencia coincide exactamente con el patrón de borrar una calificación
+  baja (9→8 calificaciones, promedio sube de 4.4 a 4.8), y la web sí
+  permite borrar calificaciones de 1 a 3 estrellas (`RatingsTab.tsx`,
+  `eco.delete_rating`). Pendiente de confirmación del usuario: ¿se borró
+  una calificación en la web entre la captura del móvil y la de la web?
+- S29 (mobile, Calificar, cambio de texto solicitado): el texto "4,4 de 5
+  estrellas · 9 calificaciones" debe decir "La calificación del negocio es
+  4,4. Existen 9 calificaciones" (verbatim del usuario, adaptado con coma
+  decimal como ya hace el resto de la app móvil).
+- S30 (web, pestaña Calificaciones del negocio, mockup provisto por el
+  usuario): el resumen debe mostrar explícitamente las etiquetas "La
+  calificación del negocio es: {promedio} / 5" y "Existen: {n}
+  calificaciones" (actualmente el código solo muestra "{promedio} / 5" y
+  "{n} calificaciones", sin esas etiquetas — confirmado leyendo
+  `RatingsTab.tsx`, no es solo un estilo visual ya existente).
+
+## Log (continuación 9)
+
+- L23 (checkpoint de sesión, reinicio de PC para arreglar Docker — mismo
+  patrón que L21/0031). Estado exacto al cerrar:
+  - T26 (causa raíz real de T16, S26) implementado en el working tree, SIN
+    commitear: `supabase/migrations/0033_allow_business_owner_rating.sql`
+    (nuevo), `supabase/tests/0033_allow_business_owner_rating_test.sql`
+    (nuevo), `supabase/tests/0032_..._test.sql` (editado, assert #2 pasa a
+    `lives_ok`), `apps/mobile/src/services/syncLogic.ts` +
+    `syncLogic.test.ts` (editados, revierten el matching de `diag T16:`), y
+    este documento (S26/T26).
+  - Verificado SIN depender de Docker: `npm run typecheck --workspaces`
+    limpio; `npx tsx --test` en `apps/mobile`: **30/30 PASS** (incluye los 2
+    tests nuevos/actualizados del fix).
+  - NO verificado: `supabase db reset && supabase test db` (el paso que
+    realmente prueba la migración 0033 con pgTAP) — Docker volvió a
+    romperse (motor WSL2 `docker-desktop` sin responder). Se probó: (1)
+    esperar el arranque automático, (2) `wsl --shutdown` + relanzar Docker
+    Desktop, (3) matar TODOS los procesos de Docker Desktop a mano y
+    relanzar desde cero + esperar 9 minutos — ninguno sirvió. El usuario
+    eligió reiniciar la PC (ya documentado como la única acción que
+    funcionó antes, ver L21).
+  - NO commiteado nada todavía (los 6 archivos de arriba quedan en el
+    working tree, no se pierden con el reinicio).
+  - **PRÓXIMA SESIÓN, EN ESTE ORDEN** (no preguntar al usuario el estado,
+    retomar directo):
+    1. Confirmar Docker arriba (`docker info`); si no, diagnosticar de
+       nuevo, no asumir que el reinicio simple alcanza.
+    2. `supabase db reset && supabase test db` — confirmar 0033 en GREEN (5
+       asserts) y 0032 actualizado en GREEN (5 asserts, el #2 ahora
+       `lives_ok`), 0 regresiones en el resto.
+    3. Re-confirmar `npm run typecheck --workspaces` + `npx tsx --test` en
+       apps/mobile (ya en GREEN antes del reinicio, re-confirmar por las
+       dudas).
+    4. Si todo pasa: commitear los 6 archivos, pedir autorización explícita
+       para `supabase db push --remote --yes` (despliega 0033).
+    5. Build de APK nuevo (OBLIGATORIO: cambió `syncLogic.ts`), verificar
+       bundle, copiar al destino fijo `C:\data\data\apk\application-eco.apk`.
+    6. Pedirle al usuario que instale, inicie sesión con SU CUENTA DE
+       NEGOCIO (la que dio el error original, id
+       `4d8d0ecc-a42b-496d-91f5-407c7a014cae`), y confirme que ahora SÍ
+       puede calificar un negocio sin error.
+    7. Recién con esa confirmación real, declarar T16 resuelto definitivamente
+       (ya van 2 veces que se dio por resuelto sin serlo — T16 original, T24
+       — no repetir ese error un tercera vez).
+
+## Log (continuación 8)
+
+- L22 (checkpoint de sesión, a pedido expreso del usuario: "GUARDA para en
+  la siguiente sesion iniciar desde este punto"). Estado exacto al cerrar:
+  - T25 verificado y desplegado a producción (0031+0032), commit local
+    `d2eb26b` en `main`, **sin `git push` todavía** (decisión explícita
+    del usuario: push solo tras su confirmación probando el APK).
+  - APK release generado y copiado a `C:\data\data\apk\application-eco.apk`
+    (incluye el fix de T25).
+  - Review nativo (RDD) intentado sobre el commit `d2eb26b`
+    (lineage `review-9b28394d50d939e1`, target
+    `sha256:518736543697ef06a5565d22849cdbb7dde3b9ac1bafa56346c33d254dd05577`,
+    lenses risk/resilience/reliability): **bloqueado de nuevo** por el
+    defecto ya documentado del paquete (memoria `gentle-pi-claude-bridge-
+    model-defect`, revisión 7) — "No model matches selection
+    'claude-bridge/claude-sonnet-5'". Nuevo hallazgo: tras el reinicio de
+    PC, `agents/*.md` y `subagents.json` en
+    `C:\Users\angel\.gentle-shell\agent\` volvieron a `claude-bridge/*`
+    sin arreglar (el fix manual de 0def2026-12-19 no sobrevivió), lo que
+    sugiere que son regenerados por el paquete y no conviene re-parchearlos
+    a ciegas otra vez. Esto no bloquea el trabajo ya hecho (commit local +
+    APK), solo la vista adicional de review automático.
+  - **PRÓXIMA SESIÓN, en este orden**: (1) esperar que el usuario instale
+    el APK, vuelva a calificar, y pase el mensaje de error completo
+    (debería traer prefijo `[T16 diag: ...]`); (2) según ese mensaje,
+    confirmar la causa real de T16 y, si hace falta, aplicar el fix
+    definitivo (y revertir 0031/0032 y el bypass de 24h, ver cabeceras de
+    ambas migraciones para el procedimiento exacto); (3) recién con
+    confirmación real del usuario, `git push`; (4) opcionalmente, retomar
+    el defecto de `claude-bridge` si el usuario quiere invertir tiempo en
+    reportarlo (skill `gentle-ai-provider-defect-report`) en vez de
+    seguir parcheando los mismos dos archivos.
+
 ## Log (continuación 7)
 
 - L21 (checkpoint de sesión, reinicio de PC para arreglar Docker): ver T25
@@ -970,3 +1134,77 @@ sincronización de calificaciones.
   T21 (CSS/JSX de `PromotionForm.tsx`/`forms.css`) ya estaba completo tal
   cual lo documentado, solo sin commitear. Ambas tareas quedan ahora
   verificadas de punta a punta, no solo documentadas.
+
+## Log (continuación 10)
+
+- L24 (verbatim, usuario, prueba real de T26 en producción): "Al realizar
+  la prueba encuentro la siguientes novedades: [Image#1] En la app movil al
+  realizar la calificacio aparece el mensaje \"No se puede sincronizar:
+  comment is required\", pero en realidad deberia aparecer el mensaje \"Su
+  calificación fue guardada\". Ademas. en la parte superior esta
+  reflejando datos incorrectos: a) Indica 9 calificaciones, pero realmente
+  existen 8 calificaciones. b) El promedio también debería actualizarse,
+  el promedio real es 4.8 pero aparece 4.4. c) El texto en general en
+  lugar de \"4.4 de 5 estrellas. 9 calificaciones\" debería decir \"La
+  calificación del negocio es 4.4. Existen 9 calificaciones\" En la app
+  web deberían realizar los cambios necesarios de manera que tenga el
+  siguientes aspecto: [Image#2]" — dispara S27-S30.
+- L25 (S28, respuesta del usuario a `ask_user_choice`): confirmó "Sí, borré
+  una calificación" entre la captura del móvil y la de la web — cierra
+  S28 como diagnóstico correcto (dato real cambiado entre capturas, no un
+  bug de caché), nada que corregir en código. También confirmó, vía
+  segunda pregunta, "Sí, commitear ahora" (dispara el autodeploy de la web
+  a producción).
+
+## Tasks (continuación 11)
+
+- [x] T27 (S27) — Causa raíz real del mensaje de error engañoso:
+  `runSync` (sync.ts) procesa TODAS las calificaciones locales pendientes
+  en orden (`id ASC`, la más vieja primero), y este dispositivo de prueba
+  acumuló calificaciones viejas nunca sincronizadas de sesiones anteriores
+  (T16/T22/T24/T25). Cuando una de esas calificaciones viejas (rechazo
+  permanente, p.ej. sin comentario) fallaba ANTES que la recién enviada
+  por el usuario (siempre la última, por ser la más nueva), el `pushError`
+  de la vieja quedaba grabado y nunca se limpiaba aunque la nueva
+  sincronizara con éxito — `describeSyncOutcome` siempre prioriza
+  `result.error` sobre el éxito. Fix: nueva función pura
+  `reduceRatingPushError` (syncLogic.ts) que reduce la secuencia de
+  intentos a un solo error, donde un éxito posterior limpia el error de un
+  intento anterior (sync.ts ahora acumula cada intento en un array y llama
+  a esta función al final, en vez de pisar una sola variable). Test-first:
+  4 casos nuevos en `syncLogic.test.ts` (éxito posterior limpia error
+  anterior, fallo posterior pisa éxito anterior, todos éxito, sin
+  intentos). No se purgan las calificaciones viejas atascadas (alcance
+  mínimo: el bug reportado ya queda resuelto porque la calificación
+  recién enviada siempre es la última procesada); queda como mejora futura
+  opcional si se quiere dejar de reintentarlas para siempre en segundo
+  plano. Route: inline. Risk: none (lógica pura, sin contrato ni
+  migración, cubierta por test).
+- [x] T28 (S28) — DIAGNóSTICO, CERRADO SIN CAMBIOS DE CÓDIGO. Confirmado
+  con el usuario (L25): borró una calificación en la web entre ambas
+  capturas. `ECO.business_rating_summary` (0005_mobile.sql) es una
+  consulta agregada en vivo (`avg`/`count` directos sobre `ECO.ratings`),
+  sin caché ni vista materializada, así que no había ningún bug de datos
+  obsoletos — la diferencia (9→8, 4.4→4.8) reflejaba un cambio real de
+  datos entre ambas capturas, no un defecto. Route: inline
+  (investigación only, sin escritura). Risk: none.
+- [x] T29 (S29) — Nueva función `ratingSummaryLabel` (businessDetailLogic.ts)
+  que arma el texto exacto pedido por el usuario: "La calificación del
+  negocio es {promedio}. Existen {n} calificaciones" (coma decimal, como
+  ya hace el resto de la app; singular/plural según corresponda).
+  `RateTab.tsx` la usa en vez de `starsLabel` + concatenación manual (esa
+  función queda intacta, sin otros usos en el repo). Test-first: nuevo
+  archivo `businessDetailLogic.test.ts` (3 casos: plural con coma decimal,
+  singular con 1 calificación, caso 0 calificaciones). Route: inline.
+  Risk: none (solo texto en una pantalla, sin otros usos del texto
+  anterior en el repo — confirmado por grep).
+- [x] T30 (S30) — `RatingsTab.tsx` (web): agrega las etiquetas explícitas
+  "La calificación del negocio es: {promedio} / 5" y "Existen: {n}
+  calificaciones" pedidas vía mockup, reemplazando el texto anterior sin
+  etiquetas ("{promedio} / 5" / "{n} calificaciones"). Sin cambios de
+  lógica (mismo cálculo de promedio/conteo sobre `ratings`, ya devuelve
+  TODAS las calificaciones del negocio sin paginar — confirmado en
+  `listRatings`, api.ts). Route: inline. Risk: none (solo texto).
+- [x] T27-T30-VERIFIED — `npm run typecheck --workspaces`: limpio.
+  `npx tsx --test` en apps/mobile: 37/37 PASS (incluye los 4 de T27 y los
+  3 de T29). `npm run build` en apps/web: OK (vite build sin errores).

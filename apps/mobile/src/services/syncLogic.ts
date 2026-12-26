@@ -135,15 +135,38 @@ export function isPermanentRejection(error: unknown): boolean {
  * symptom already fixed for appointments in odd/tasks/citas-fixes-round2.md T7; the sync layer
  * uses this to trigger the same repair-and-retry for ratings.
  *
- * 0032_temp_diagnose_inactive_mobile_user.sql (T25, TEMPORARY) splits the original single message
- * into three ('...does not exist...', '...is not a mobile account...', '...is not active...') to
- * find out WHICH case is actually happening in production; all three still mean "this id is no
- * good, try to repair it", so all three (prefixed `diag T16:`) are matched here too. Revert this
- * check back to the single exact-string match when 0032 itself is reverted.
+ * 0033_allow_business_owner_rating.sql (T26) found and fixed T16's real root cause (a device
+ * authenticated with a business/admin account's email got a valid type=1 id, which
+ * ECO.submit_rating wrongly rejected as non-mobile) and reverted 0032's temporary 3-message
+ * diagnostic split back to this single final string, so only that exact match is needed again.
  */
 export function isUnknownOrInactiveUserError(error: unknown): boolean {
-  const message = errorMessage(error)
-  return message === 'unknown or inactive mobile user' || message.startsWith('diag T16:')
+  return errorMessage(error) === 'unknown or inactive mobile user'
+}
+
+export interface RatingSyncAttemptResult {
+  ok: boolean
+  errorMessage?: string
+}
+
+/**
+ * The single error to surface for one sync run's rating pushes, given each pending rating's
+ * outcome in the order sync.ts processes them (oldest pending first). The newest pending item is
+ * always the rating the user just submitted (see RateTab.handleSubmit, which saves it locally
+ * right before calling syncPending()), so its outcome must win: a later success clears any
+ * earlier item's error, and a later failure overrides an earlier success.
+ *
+ * S27 (odd/tasks/review-fixes-promotions-citas-ratings.md): without this, a stale pending rating
+ * stuck from a previous failed attempt (e.g. one missing a required comment, which can never
+ * sync) kept reporting "No se pudo sincronizar: comment is required" forever, even on a sync run
+ * where the rating the user just submitted DID save successfully on the server.
+ */
+export function reduceRatingPushError(results: RatingSyncAttemptResult[]): string | undefined {
+  let error: string | undefined
+  for (const result of results) {
+    error = result.ok ? undefined : result.errorMessage
+  }
+  return error
 }
 
 export function mapSyncErrorToSpanish(error: unknown): string {

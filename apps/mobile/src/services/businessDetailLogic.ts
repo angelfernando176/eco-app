@@ -187,6 +187,19 @@ export function starsLabel(average: number): string {
   return `${formatRatingNumber(clamped)} de 5 estrellas`
 }
 
+/**
+ * S29 (odd/tasks/review-fixes-promotions-citas-ratings.md): the summary text shown on the
+ * "Calificar" tab, requested verbatim by the user as "La calificación del negocio es {avg}.
+ * Existen {n} calificaciones" (matching the phrasing already used on the web Calificaciones tab,
+ * see apps/web RatingsTab.tsx), replacing the previous "{avg} de 5 estrellas · {n}
+ * calificaciones".
+ */
+export function ratingSummaryLabel(summary: RatingSummary): string {
+  const average = formatRatingNumber(clampRating(summary.average))
+  const noun = summary.total === 1 ? 'calificación' : 'calificaciones'
+  return `La calificación del negocio es ${average}. Existen ${summary.total} ${noun}`
+}
+
 function formatRatingNumber(value: number): string {
   return value.toFixed(1).replace('.', ',')
 }

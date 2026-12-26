@@ -63,10 +63,15 @@ export default function RatingsTab({ business, isAdmin }: BusinessTabProps) {
         <>
           {ratings.length > 0 && (
             <div className="card">
+              {/* S30 (odd/tasks/review-fixes-promotions-citas-ratings.md): explicit labels requested
+                  by the user with a mockup, instead of the previous bare "{avg} / 5" + "{n}
+                  calificaciones". */}
               <h3 className="product-card__name">
-                {(ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length).toFixed(1)} / 5
+                La calificación del negocio es: {(ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length).toFixed(1)} / 5
               </h3>
-              <span className="field__hint">{ratings.length} calificación{ratings.length === 1 ? '' : 'es'}</span>
+              <span className="field__hint">
+                Existen: {ratings.length} calificación{ratings.length === 1 ? '' : 'es'}
+              </span>
             </div>
           )}
 

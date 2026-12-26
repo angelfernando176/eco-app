@@ -11,7 +11,7 @@ import { obtenerIngreso } from '../../db/ingreso'
 import { syncPending } from '../../services/sync'
 import { RATING_COMMENT_INFO_ALERT, describeSyncOutcome, validateRatingInput } from '../../services/syncLogic'
 import { fetchRatingSummary, fetchRatings, RATINGS_PAGE_SIZE } from '../../services/businessDetail'
-import { formatDate, starsLabel, type Rating, type RatingSummary } from '../../services/businessDetailLogic'
+import { formatDate, ratingSummaryLabel, type Rating, type RatingSummary } from '../../services/businessDetailLogic'
 import { colors, radius, spacing, typography } from '../../theme'
 
 export interface RateTabProps {
@@ -196,9 +196,7 @@ export function RateTab({ businessId, onSubmitted }: RateTabProps) {
         {summaryStatus === 'loaded' && summary ? (
           <>
             <StarRating value={summary.average} />
-            <Text style={styles.summaryText}>
-              {starsLabel(summary.average)} · {summary.total} {summary.total === 1 ? 'calificación' : 'calificaciones'}
-            </Text>
+            <Text style={styles.summaryText}>{ratingSummaryLabel(summary)}</Text>
           </>
         ) : null}
         {summaryStatus === 'error' ? (

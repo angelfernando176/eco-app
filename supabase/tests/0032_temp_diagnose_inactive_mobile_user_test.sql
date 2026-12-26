@@ -3,6 +3,14 @@
 -- (0032_temp_diagnose_inactive_mobile_user.sql). Ver la cabecera de esa
 -- migración para el motivo (T16/T24/T25) y cómo revertir.
 --
+-- ACTUALIZADO por 0033_allow_business_owner_rating.sql (T26): el diagnóstico
+-- cumplió su propósito (encontró la causa real: id type=1 válido, rechazado
+-- solo por el chequeo type=2). 0033 ya NO distingue por type ni usa mensajes
+-- separados; estas aserciones se actualizan para reflejar el comportamiento
+-- final (no se borra el archivo para conservar la cobertura ya existente;
+-- ver 0033_allow_business_owner_rating_test.sql para el caso nuevo cubierto
+-- explícitamente como fix).
+--
 -- IMPORTANTE: apunta al esquema "ECO". El esquema "public" pertenece a otro
 -- proyecto y no se lee ni se modifica.
 
@@ -29,35 +37,39 @@ values ('Mobile', 'DiagInactive', '18-24', 'mobile-diag-inactive@test.eco', 2, '
 -- ---------------------------------------------------------------------------
 -- 1. Id que no existe en absoluto en ECO.users.
 -- ---------------------------------------------------------------------------
-select throws_like($$
+select throws_ok($$
   select ECO.submit_rating(
     '00000000-0000-0000-0000-00000000dead'::uuid,
     (select id from businesses where trade_name = 'Negocio Diag'),
     5::smallint, 'No deberia existir este id'
   )
-$$, '%does not exist in ECO.users%', 'submit_rating distingue: id inexistente');
+$$, 'P0001', 'unknown or inactive mobile user', 'submit_rating rechaza id inexistente (mensaje único post-0033)');
 
 -- ---------------------------------------------------------------------------
--- 2. Id existente pero de un usuario web (type = 1, el dueño del negocio).
+-- 2. ACTUALIZADO (0033/T26): un usuario web (type = 1, dueño del negocio)
+--    YA NO es rechazado por su type — ahora puede calificar, igual que ya
+--    podía pedir citas. Este era exactamente el caso real de T16 en
+--    producción.
 -- ---------------------------------------------------------------------------
-select throws_like($$
+select lives_ok($$
   select ECO.submit_rating(
     (select id from users where email = 'diag-owner@test.eco'),
     (select id from businesses where trade_name = 'Negocio Diag'),
-    5::smallint, 'Soy el dueno, no un movil'
+    5::smallint, 'Soy el dueno y ahora si puedo calificar'
   )
-$$, '%is not a mobile account%', 'submit_rating distingue: id existe pero no es cuenta movil');
+$$, 'submit_rating (0033/T26): dueño de negocio (type=1) activo ya puede calificar');
 
 -- ---------------------------------------------------------------------------
--- 3. Id móvil existente pero desactivado.
+-- 3. Id móvil existente pero desactivado: sigue rechazado, con el mensaje
+--    único post-0033 (ya no 'is not active (status=inactive)').
 -- ---------------------------------------------------------------------------
-select throws_like($$
+select throws_ok($$
   select ECO.submit_rating(
     (select id from users where email = 'mobile-diag-inactive@test.eco'),
     (select id from businesses where trade_name = 'Negocio Diag'),
     5::smallint, 'Cuenta movil desactivada'
   )
-$$, '%is not active (status=inactive)%', 'submit_rating distingue: movil existe pero inactivo');
+$$, 'P0001', 'unknown or inactive mobile user', 'submit_rating rechaza cuenta desactivada (mensaje único post-0033)');
 
 -- ---------------------------------------------------------------------------
 -- 4-5. Regresión: un usuario móvil activo real sigue pudiendo calificar, y

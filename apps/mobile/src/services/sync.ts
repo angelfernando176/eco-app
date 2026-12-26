@@ -7,6 +7,8 @@ import {
   isPermanentRejection,
   isUnknownOrInactiveUserError,
   mapSyncErrorToSpanish,
+  reduceRatingPushError,
+  type RatingSyncAttemptResult,
 } from './syncLogic'
 import { syncNegocioPendiente } from './businessSync'
 import { verifyAccount } from './accountAuth'
@@ -134,8 +136,11 @@ async function runSync(): Promise<SyncResult> {
   }
 
   let ratingsSynced = 0
-  let pushError: string | undefined
   let repairAttempted = false
+  // S27: one error per attempted pending rating, in processing order (oldest first). The last
+  // entry wins (see reduceRatingPushError) so an old, permanently-stuck rating never masks that
+  // the rating the user just submitted — always the newest pending item — synced successfully.
+  const attempts: RatingSyncAttemptResult[] = []
 
   for (const pendiente of pendientes) {
     try {
@@ -148,6 +153,7 @@ async function runSync(): Promise<SyncResult> {
       if (error) throw error
       marcarCalificacionSincronizada(pendiente.id, data as string)
       ratingsSynced += 1
+      attempts.push({ ok: true })
     } catch (err) {
       // The cached remote_user_id can be stale (see repairMobileUserId above); try to recover it
       // ONCE per sync run (not once per rating, to avoid hammering verifyAccount/register) and
@@ -167,22 +173,25 @@ async function runSync(): Promise<SyncResult> {
             if (retryError) throw retryError
             marcarCalificacionSincronizada(pendiente.id, retryData as string)
             ratingsSynced += 1
+            attempts.push({ ok: true })
             continue
           } catch (retryErr) {
             // DIAGNOSTIC (T25): show both the original rejection and why the repaired id still
             // failed, instead of just repeating the original message as if nothing was tried.
-            pushError = `${mapSyncErrorToSpanish(retryErr)} [T16 diag: reparado a ${repair.userId}, también rechazado]`
+            const message = `${mapSyncErrorToSpanish(retryErr)} [T16 diag: reparado a ${repair.userId}, también rechazado]`
+            attempts.push({ ok: false, errorMessage: message })
             if (!isPermanentRejection(retryErr)) break
             continue
           }
         }
         // DIAGNOSTIC (T25): the repair itself could not even get a candidate id to retry with —
         // surface why, so this is no longer indistinguishable from "the repair never ran".
-        pushError = `${mapSyncErrorToSpanish(err)} [T16 diag: reparación automática falló — ${repair.reason}]`
+        const message = `${mapSyncErrorToSpanish(err)} [T16 diag: reparación automática falló — ${repair.reason}]`
+        attempts.push({ ok: false, errorMessage: message })
         if (!isPermanentRejection(err)) break
         continue
       }
-      pushError = mapSyncErrorToSpanish(err)
+      attempts.push({ ok: false, errorMessage: mapSyncErrorToSpanish(err) })
       // A server rejection of this one rating must not block the others; a network failure
       // means everything after it would fail too, so stop and retry later.
       if (!isPermanentRejection(err)) break
@@ -193,7 +202,7 @@ async function runSync(): Promise<SyncResult> {
     registered,
     ratingsSynced,
     ratingsPending: listarCalificacionesPendientes().length,
-    error: registerError ?? pushError,
+    error: registerError ?? reduceRatingPushError(attempts),
     businessSync,
   }
 }
