@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Field, PageHeader } from '../../ui'
+import { Alert, Button, Card, Field, PageHeader, Tabs, type TabItem } from '../../ui'
 import { fetchPlanLimitsByPlan, updatePlanLimits } from './api'
 import type { PlanLimits } from './limits'
 
@@ -85,6 +85,9 @@ export default function PlanLimitsPage() {
   const [forms, setForms] = useState<FormState | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  // Each plan used to render as its own full card, stacked one under the other — three long
+  // cards forced a lot of scrolling. One tab per plan shows a single card at a time instead.
+  const [activeTab, setActiveTab] = useState<Plan>('free')
 
   useEffect(() => {
     let cancelled = false
@@ -173,6 +176,10 @@ export default function PlanLimitsPage() {
     }
   }
 
+  const effectiveTab: Plan | null = plans.includes(activeTab) ? activeTab : (plans[0] ?? null)
+  const activeRow = effectiveTab && forms ? forms[effectiveTab] : undefined
+  const tabs: TabItem[] = plans.map((plan) => ({ id: plan, label: PLAN_LABELS[plan] ?? plan }))
+
   return (
     <div className="page__content">
       <PageHeader title="Límites de plan" subtitle="Administrá los límites de catálogo y permisos de cada plan. Dejar un campo numérico vacío significa sin límite." />
@@ -186,50 +193,42 @@ export default function PlanLimitsPage() {
 
       {!loading && loadError && <Alert tone="error">{loadError}</Alert>}
 
-      {!loading && !loadError && forms && (
-        <div className="stack">
-          {plans.map((plan) => {
-            const row = forms[plan]
-            if (!row) return null
-            return (
-              <Card key={plan} className="stack">
-                <h2>{PLAN_LABELS[plan] ?? plan}</h2>
+      {!loading && !loadError && forms && effectiveTab && activeRow && (
+        <Tabs tabs={tabs} activeId={effectiveTab} onChange={(id) => setActiveTab(id as Plan)}>
+          <Card className="stack">
+            {activeRow.error && <Alert tone="error">{activeRow.error}</Alert>}
+            {activeRow.success && <Alert tone="success">Límites guardados.</Alert>}
 
-                {row.error && <Alert tone="error">{row.error}</Alert>}
-                {row.success && <Alert tone="success">Límites guardados.</Alert>}
+            {NUMERIC_FIELDS.map((field) => (
+              <Field
+                key={field}
+                label={`${NUMERIC_FIELD_LABELS[field]} (vacío = sin límite)`}
+                type="number"
+                min={0}
+                step={1}
+                value={activeRow[field]}
+                onChange={(e) => updateNumericField(effectiveTab, field, e.target.value)}
+              />
+            ))}
 
-                {NUMERIC_FIELDS.map((field) => (
-                  <Field
-                    key={field}
-                    label={`${NUMERIC_FIELD_LABELS[field]} (vacío = sin límite)`}
-                    type="number"
-                    min={0}
-                    step={1}
-                    value={row[field]}
-                    onChange={(e) => updateNumericField(plan, field, e.target.value)}
+            <div className="cluster">
+              {BOOLEAN_FIELDS.map((field) => (
+                <label key={field} className="checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={activeRow[field]}
+                    onChange={(e) => updateBooleanField(effectiveTab, field, e.target.checked)}
                   />
-                ))}
+                  {BOOLEAN_FIELD_LABELS[field]}
+                </label>
+              ))}
+            </div>
 
-                <div className="cluster">
-                  {BOOLEAN_FIELDS.map((field) => (
-                    <label key={field} className="checkbox-field">
-                      <input
-                        type="checkbox"
-                        checked={row[field]}
-                        onChange={(e) => updateBooleanField(plan, field, e.target.checked)}
-                      />
-                      {BOOLEAN_FIELD_LABELS[field]}
-                    </label>
-                  ))}
-                </div>
-
-                <Button type="button" onClick={() => handleSave(plan)} loading={row.busy}>
-                  Guardar
-                </Button>
-              </Card>
-            )
-          })}
-        </div>
+            <Button type="button" onClick={() => handleSave(effectiveTab)} loading={activeRow.busy}>
+              Guardar
+            </Button>
+          </Card>
+        </Tabs>
       )}
     </div>
   )

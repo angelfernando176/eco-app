@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Field, PageHeader } from '../../ui'
+import { Alert, Button, Card, Field, PageHeader, Tabs, type TabItem } from '../../ui'
 import {
   listSubscriptionPrices,
   updateSubscriptionPrice,
@@ -54,6 +54,9 @@ export default function SubscriptionPricesPage() {
   const [forms, setForms] = useState<FormState | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  // Each period used to render as its own full card, stacked one under the other — three long
+  // cards forced a lot of scrolling. One tab per period shows a single card at a time instead.
+  const [activeTab, setActiveTab] = useState<SubscriptionDurationMonths>(1)
 
   useEffect(() => {
     let cancelled = false
@@ -145,50 +148,51 @@ export default function SubscriptionPricesPage() {
 
       {!loading && loadError && <Alert tone="error">{loadError}</Alert>}
 
-      {!loading && !loadError && forms && (
-        <div className="stack">
-          {prices.map((price) => {
-            const row = forms[price.periodoMeses]
-            return (
-              <Card key={price.periodoMeses} className="stack">
-                <h2>{PERIOD_LABELS[price.periodoMeses]}</h2>
+      {!loading && !loadError && forms && prices.length > 0 && (() => {
+        const firstPeriod = prices[0]?.periodoMeses
+        if (firstPeriod === undefined) return null
+        const effectiveTab = prices.some((p) => p.periodoMeses === activeTab) ? activeTab : firstPeriod
+        const activeRow = forms[effectiveTab]
+        if (!activeRow) return null
+        const tabs: TabItem[] = prices.map((price) => ({ id: String(price.periodoMeses), label: PERIOD_LABELS[price.periodoMeses] }))
+        return (
+          <Tabs tabs={tabs} activeId={String(effectiveTab)} onChange={(id) => setActiveTab(Number(id) as SubscriptionDurationMonths)}>
+            <Card className="stack">
+              {activeRow.error && <Alert tone="error">{activeRow.error}</Alert>}
+              {activeRow.success && <Alert tone="success">Precio guardado.</Alert>}
 
-                {row.error && <Alert tone="error">{row.error}</Alert>}
-                {row.success && <Alert tone="success">Precio guardado.</Alert>}
+              <Field
+                label="Precio normal"
+                type="number"
+                min={0}
+                step="0.01"
+                value={activeRow.precioNormal}
+                onChange={(e) => updateRowField(effectiveTab, 'precioNormal', e.target.value)}
+              />
 
-                <Field
-                  label="Precio normal"
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={row.precioNormal}
-                  onChange={(e) => updateRowField(price.periodoMeses, 'precioNormal', e.target.value)}
-                />
+              <Field
+                label="Precio promocional (opcional)"
+                type="number"
+                min={0}
+                step="0.01"
+                value={activeRow.precioPromocional}
+                onChange={(e) => updateRowField(effectiveTab, 'precioPromocional', e.target.value)}
+              />
 
-                <Field
-                  label="Precio promocional (opcional)"
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={row.precioPromocional}
-                  onChange={(e) => updateRowField(price.periodoMeses, 'precioPromocional', e.target.value)}
-                />
+              <Field
+                label="Fecha de expiración de la promoción (opcional)"
+                type="datetime-local"
+                value={activeRow.fechaExpiracionPromo}
+                onChange={(e) => updateRowField(effectiveTab, 'fechaExpiracionPromo', e.target.value)}
+              />
 
-                <Field
-                  label="Fecha de expiración de la promoción (opcional)"
-                  type="datetime-local"
-                  value={row.fechaExpiracionPromo}
-                  onChange={(e) => updateRowField(price.periodoMeses, 'fechaExpiracionPromo', e.target.value)}
-                />
-
-                <Button type="button" onClick={() => handleSave(price.periodoMeses)} loading={row.busy}>
-                  Guardar
-                </Button>
-              </Card>
-            )
-          })}
-        </div>
-      )}
+              <Button type="button" onClick={() => handleSave(effectiveTab)} loading={activeRow.busy}>
+                Guardar
+              </Button>
+            </Card>
+          </Tabs>
+        )
+      })()}
     </div>
   )
 }

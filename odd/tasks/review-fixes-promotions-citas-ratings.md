@@ -1288,3 +1288,40 @@ sincronización de calificaciones.
   se asumió ningún id), autorización explícita del usuario sobre el SQL
   exacto antes de ejecutar, cambio acotado a una sola clave JSON
   reversible con un comando documentado arriba.
+
+## Log (continuación 13)
+
+- L28 (verbatim, usuario): "Excelente. Guarda el registro de la accion a
+  realizar para cuando se requiera cambiar el tipo de usuarios, para q no
+  demores tanto tiempo como esta vez, ante requerimientos similares
+  futuros. Ahora, en app web, vamos a realizar el siguiente cambio: En el
+  rol \"administrador \" tanto \"precios\" como \"Limites del plan\" deben
+  estar en pestañas (para no abusar tanto del scroll)" — la primera parte
+  se guardó en memoria del proyecto (Engram, topic_key
+  `eco-otorgar-rol-administrador`, obs id 122), no en este documento
+  (procedimiento reutilizable entre features, no específico de esta
+  feature). Segunda parte dispara S33.
+
+## Specs (continuación 13)
+
+- S33 (web, rol Administrador, `Precios` y `Límites del plan`): ambas
+  páginas apilaban una tarjeta grande por cada período/plan (3 cada una),
+  forzando mucho scroll. Deben usar pestañas (una por período/plan) en
+  vez de apilar todo.
+
+## Tasks (continuación 14)
+
+- [x] T33 (S33) — `PlanLimitsPage.tsx` y `SubscriptionPricesPage.tsx`
+  reemplazan el `plans.map(...)`/`prices.map(...)` que apilaba una
+  `<Card>` completa por plan/período, por el componente `Tabs`/`TabItem`
+  ya usado en `BusinessDetailPage.tsx` (mismo patrón: una pestaña por
+  plan "Free"/"Suscripto"/"Administrador" o por período "1 mes"/"6
+  meses"/"12 meses", un solo `<Card>` visible a la vez con el plan/período
+  activo). Sin cambios de lógica (mismas validaciones, mismo
+  `handleSave`/`updateRowField`/`updateNumericField`/`updateBooleanField`,
+  misma carga de datos). Route: inline. Risk: none (solo reorganización
+  visual con un componente ya existente, sin lógica de negocio nueva).
+- [x] T33-VERIFIED — `npm run build` en apps/web: OK (`tsc --noEmit` +
+  `vite build`, tras corregir dos accesos a índice posiblemente
+  `undefined` que `noUncheckedIndexedAccess` marcó). `npm run typecheck
+  --workspaces`: limpio (mobile/web/shared).
