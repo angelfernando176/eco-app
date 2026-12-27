@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 // @ts-ignore TS5097: node's ESM loader needs the .ts extension to resolve this file directly; tsc forbids it otherwise.
-import { groupPromotionsForFeed, type PromotionFeedRow } from './promotionsFeedLogic.ts'
+import { groupPromotionsForFeed, promotionDescriptionLabel, type PromotionFeedRow } from './promotionsFeedLogic.ts'
 
 const CENTER = { latitude: 0, longitude: 0 }
 
@@ -54,6 +54,32 @@ test('S8: priority order is nearby+subscribed, then subscribed, then nearby, the
     groups.map((g) => g.tier),
     [1, 2, 3, 4]
   )
+})
+
+// S35 (odd/tasks/review-fixes-promotions-citas-ratings.md): the backend (0034) now includes
+// not-yet-started promotions in the feed; the client must label them as upcoming instead of
+// treating them the same as an already-running one.
+test('S35: marks a not-yet-started promotion as upcoming', () => {
+  const now = new Date('2026-06-01T12:00:00Z')
+  const groups = groupPromotionsForFeed([row({ businessId: 'b1', startAt: '2026-06-03T00:00:00Z' })], CENTER, now)
+  assert.equal(groups[0].promotions[0].upcoming, true)
+})
+
+test('S35: does not mark an already-started promotion as upcoming', () => {
+  const now = new Date('2026-06-01T12:00:00Z')
+  const groups = groupPromotionsForFeed([row({ businessId: 'b1', startAt: '2026-05-30T00:00:00Z' })], CENTER, now)
+  assert.equal(groups[0].promotions[0].upcoming, false)
+})
+
+test('S35: promotionDescriptionLabel appends "(próximamente)" for an upcoming promotion', () => {
+  assert.equal(
+    promotionDescriptionLabel({ description: '2x1 en pan', upcoming: true }),
+    '2x1 en pan (próximamente)'
+  )
+})
+
+test('S35: promotionDescriptionLabel leaves an already-running promotion\'s description unchanged', () => {
+  assert.equal(promotionDescriptionLabel({ description: '2x1 en pan', upcoming: false }), '2x1 en pan')
 })
 
 test('groups multiple promotions for the same business into one entry, keeping original order', () => {

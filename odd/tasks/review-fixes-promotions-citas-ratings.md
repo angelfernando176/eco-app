@@ -1365,3 +1365,73 @@ sincronización de calificaciones.
   ya existentes, mismo componente compartido).
 - [x] T34-VERIFIED — `npm run build` en apps/web: OK (`tsc --noEmit` +
   `vite build` sin errores).
+
+## Log (continuación 15)
+
+- L30 (verbatim, usuario): "Ahora vamos a revisar la razon por la que no se
+  presentan las promociones. Ingreso en la app movil, doy clic en
+  \"continuar\" y luego doy clic en \"promoción\", pero nada aparece.
+  Habiamos establecido que debe aparecer las promociones y habiamos
+  incluso establecido cual era la prioridad para la presentación. Además
+  intenter forzar a que aparezca las promociones con la opción de
+  busqueda, y tampoco aparece" — diagnóstico: leí `ECO.search_promotions_mobile`
+  (0024_promotions.sql) y los datos reales de producción
+  (`supabase db query --remote --read-only`): las 3 promociones
+  `status='active'` del negocio no caían dentro de `now() between start_at
+  and end_at` (2 con inicio futuro, 1 ya vencida) — no era un bug, el
+  filtro de ventana de tiempo ya estaba correctamente implementado (lo
+  confirma el propio comentario de 0028_promotions_expiry.sql). Expuesto
+  el diagnóstico, el usuario respondió con un requerimiento nuevo (no
+  pregunté opción A/B, dio la respuesta directamente): "Las promociones
+  futuras SI deben aparecer, solo que con una pequeña aclaración
+  'Descripción de promoción (proximamente)' Además el solo dar clic en el
+  boton 'promoción' (3er boton) debe ser el disparador para hacer que se
+  presenten las promociones" — dispara S35.
+
+## Specs (continuación 15)
+
+- S35 (mobile, feed de promociones): (a) una promoción con `start_at` en
+  el futuro debe aparecer en el feed, etiquetada "{descripción}
+  (próximamente)"; antes era invisible hasta su fecha de inicio. (b) abrir
+  la pestaña "Promoción" (3er botón de la navegación inferior) debe
+  disparar la carga automáticamente, sin que el usuario tenga que tocar
+  "Buscar" primero.
+
+## Tasks (continuación 16)
+
+- [x] T35a (S35a) — `supabase/migrations/0034_promotions_feed_include_upcoming.sql`:
+  `ECO.search_promotions_mobile` afloja el límite INFERIOR del filtro
+  (`now() between start_at and end_at` → solo `end_at > now()`), así
+  incluye promociones futuras sin dejar de excluir las vencidas.
+  Test-first: `0034_promotions_feed_include_upcoming_test.sql` (4 asserts:
+  cuenta correcta, la vigente aparece, la futura ahora SI aparece, la
+  vencida sigue sin aparecer). Cliente:
+  `promotionsFeedLogic.ts` — `PromotionFeedItem.upcoming` (calculado
+  comparando `startAt` contra `now`, inyectable para tests) + nueva
+  `promotionDescriptionLabel()` que agrega " (próximamente)" cuando
+  corresponde; usada en `PromotionsFeedScreen.tsx` en vez de
+  `promotion.description` directo. Tests: 4 casos nuevos en
+  `promotionsFeedLogic.test.ts`. Route: inline. Risk: item 3 (cambia qué
+  devuelve una función RPC ya consumida en producción) — mitigado: solo
+  AMPLÍA el resultado (nunca oculta algo que antes se veía), decisión
+  explícita del usuario, test pgTAP dedicado antes de desplegar.
+- [x] T35b (S35b) — `PromotionsFeedScreen.tsx`: nuevo `useEffect` en el
+  montaje que llama `handleBuscar()` automáticamente (estado inicial
+  cambia de `'idle'` a `'loading'` para que no parpadee el banner "escribí
+  algo" antes de la carga automática). El usuario sigue pudiendo buscar un
+  término específico después con el botón "Buscar" existente, sin cambios
+  ahí. Route: inline. Risk: none (un efecto de montaje, sin lógica de
+  negocio nueva).
+- [ ] T35-VERIFIED (PARCIAL, BLOQUEADO) — `npm run typecheck --workspaces`:
+  limpio. `npx tsx --test` en apps/mobile: 41/41 PASS (incluye los 4
+  nuevos de S35). **PENDIENTE, bloqueado por Docker Desktop sin responder
+  (mismo patrón ya documentado en sesiones anteriores)**: `supabase db
+  reset && supabase test db` para confirmar el pgTAP de 0034 en GREEN
+  antes de cualquier `supabase db push --remote` y antes de commitear. El
+  usuario eligió explícitamente "Seguí sin SQL por ahora" — nada se
+  commiteó ni se desplegó todavía; el código queda en el working tree.
+  **PRÓXIMO PASO en cuanto Docker responda**: (1) `supabase db reset &&
+  supabase test db` (confirmar 4/4 nuevos asserts + 0 regresiones); (2)
+  commit; (3) autorización explícita para `supabase db push --remote
+  --yes`; (4) build de APK nuevo (cambió el cliente); (5) que el usuario
+  pruebe en el dispositivo real.

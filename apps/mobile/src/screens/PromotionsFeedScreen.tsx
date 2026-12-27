@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
@@ -8,7 +8,7 @@ import { fetchBusinessById } from '../services/businessSearch'
 import type { BusinessResult } from '../services/businessSearchLogic'
 import { getCurrentPosition } from '../services/location'
 import { searchPromotionsFeed } from '../services/mobilePromotionsApi'
-import { groupPromotionsForFeed, type PromotionFeedGroup } from '../services/promotionsFeedLogic'
+import { groupPromotionsForFeed, promotionDescriptionLabel, type PromotionFeedGroup } from '../services/promotionsFeedLogic'
 import { colors, radius, spacing, typography } from '../theme'
 
 export interface PromotionsFeedScreenProps {
@@ -19,10 +19,18 @@ type Status = 'idle' | 'loading' | 'loaded' | 'empty' | 'error'
 
 export function PromotionsFeedScreen({ onSelectBusiness }: PromotionsFeedScreenProps) {
   const [term, setTerm] = useState('')
-  const [status, setStatus] = useState<Status>('idle')
+  // S35: entering this tab must show promotions right away, not only after the user explicitly
+  // presses "Buscar" — start in 'loading' (not 'idle') since the mount effect below fires
+  // immediately, so the "escribí algo" banner never has a chance to flash.
+  const [status, setStatus] = useState<Status>('loading')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [groups, setGroups] = useState<PromotionFeedGroup[]>([])
   const [goingToBusinessId, setGoingToBusinessId] = useState<string | null>(null)
+
+  useEffect(() => {
+    void handleBuscar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   async function handleBuscar() {
     setStatus('loading')
@@ -105,7 +113,7 @@ export function PromotionsFeedScreen({ onSelectBusiness }: PromotionsFeedScreenP
                     {promotion.imagePath ? (
                       <Image source={{ uri: promotion.imagePath }} style={styles.promotionImage} resizeMode="cover" />
                     ) : null}
-                    <Text style={styles.promotionDescription}>{promotion.description}</Text>
+                    <Text style={styles.promotionDescription}>{promotionDescriptionLabel(promotion)}</Text>
                   </Card>
                 )}
               />

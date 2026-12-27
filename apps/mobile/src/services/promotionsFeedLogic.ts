@@ -26,6 +26,9 @@ export interface PromotionFeedItem {
   productName: string
   description: string
   imagePath: string | null
+  /** S35: true when `startAt` is still in the future — the backend (0034) now includes these in
+   * the feed too, so the client must label them instead of hiding them. */
+  upcoming: boolean
 }
 
 export interface PromotionFeedGroup {
@@ -58,7 +61,11 @@ function tierFor(subscribed: boolean, distanceKm: number): 1 | 2 | 3 | 4 {
  * original (most-recent-first, per the backend's `order by created_at desc`)
  * order, for the horizontal per-business carousel (S7).
  */
-export function groupPromotionsForFeed(rows: ReadonlyArray<PromotionFeedRow>, center: GeoPoint): PromotionFeedGroup[] {
+export function groupPromotionsForFeed(
+  rows: ReadonlyArray<PromotionFeedRow>,
+  center: GeoPoint,
+  now: Date = new Date()
+): PromotionFeedGroup[] {
   const groups = new Map<string, PromotionFeedGroup>()
 
   for (const row of rows) {
@@ -82,8 +89,14 @@ export function groupPromotionsForFeed(rows: ReadonlyArray<PromotionFeedRow>, ce
       productName: row.productName,
       description: row.description,
       imagePath: row.imagePath,
+      upcoming: new Date(row.startAt).getTime() > now.getTime(),
     })
   }
 
   return Array.from(groups.values()).sort((a, b) => a.tier - b.tier || a.distanceKm - b.distanceKm)
+}
+
+/** S35: "Descripción (próximamente)" for a promotion that hasn't started yet; otherwise just the description. */
+export function promotionDescriptionLabel(item: Pick<PromotionFeedItem, 'description' | 'upcoming'>): string {
+  return item.upcoming ? `${item.description} (próximamente)` : item.description
 }
