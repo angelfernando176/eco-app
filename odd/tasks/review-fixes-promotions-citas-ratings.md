@@ -1325,3 +1325,43 @@ sincronización de calificaciones.
   `vite build`, tras corregir dos accesos a índice posiblemente
   `undefined` que `noUncheckedIndexedAccess` marcó). `npm run typecheck
   --workspaces`: limpio (mobile/web/shared).
+
+## Log (continuación 14)
+
+- L29 (verbatim, usuario): "Excelente. Ahora desarrolla una un css para
+  todas y cada una de las pantallas que tiene pestañas; para ello tengo
+  identificada 3 opciones [Image#5] Identifica la opcion mas idonea y
+  expon argumentos para justificar tu elección. Solo luego de mi
+  confirmación se debe desarrollar el css y hacer los cambios en las
+  pantallas" — propuesta solo-lectura primero (ODD paso 1), comparando
+  las 3 opciones contra el sistema visual real de ECO (CSS de
+  `data-display.css`, tokens de `tokens.css`). Recomendé Opción 2 (barra
+  sólida con segmento activo resaltado): es la única que evoluciona el
+  componente `Tabs` ya compartido por las 8+ pantallas con pestañas sin
+  romper el lenguaje visual plano existente, y escala mejor a muchas
+  pestañas (la ficha de negocio tiene 8) que la Opción 1 (skeuomórfica,
+  pensada para 3-5 tabs) o la Opción 3 (píldoras de colores distintos +
+  ícono por pestaña, que exigiría iconografía nueva para cada pestaña
+  existente y futura). El usuario confirmó Opción 2 (`ask_user_choice`).
+
+## Specs (continuación 14)
+
+- S34 (web, TODAS las pantallas con pestañas): aplicar el estilo de la
+  Opción 2 confirmada (barra sólida gris clara, pestaña activa con fondo
+  sólido color marca y texto blanco) adaptado a los tokens existentes de
+  ECO, reemplazando el estilo plano con subrayado actual.
+
+## Tasks (continuación 15)
+
+- [x] T34 (S34) — Cambio únicamente en `apps/web/src/styles/
+  data-display.css` (`.tabs__list`/`.tabs__tab`/`.tabs__tab--active`): de
+  subrayado plano a barra `--color-gray-100` con padding, pestaña activa
+  con fondo `--color-brand-600` y texto blanco, hover en pestañas
+  inactivas con `--color-gray-200`. Como es un único archivo CSS
+  consumido por el componente compartido `Tabs`, se propaga automáticamente
+  a TODAS las pantallas con pestañas (ficha de negocio con sus 8 tabs,
+  Precios, Límites del plan) sin tocar ningún componente. Sin cambios de
+  lógica ni de marcado JSX. Route: inline. Risk: none (solo CSS, tokens
+  ya existentes, mismo componente compartido).
+- [x] T34-VERIFIED — `npm run build` en apps/web: OK (`tsc --noEmit` +
+  `vite build` sin errores).

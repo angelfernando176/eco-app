@@ -155,33 +155,43 @@
   color: var(--color-gray-600);
 }
 
-/* Tabs */
+/* Tabs — opción 2 elegida por el usuario sobre 3 mockups (odd/tasks/
+   review-fixes-promotions-citas-ratings.md, S34): barra sólida con el
+   segmento activo resaltado, adaptada a los tokens de ECO (barra gris clara
+   en vez de la barra oscura del mockup, para no introducir un color ajeno
+   al resto de la app, que es clara). Aplica a TODAS las pantallas con
+   pestañas (BusinessDetailPage, PlanLimitsPage, SubscriptionPricesPage)
+   porque todas comparten este único componente `Tabs`/CSS. */
 .tabs__list {
   display: flex;
   gap: var(--space-1);
-  border-bottom: 1px solid var(--color-gray-200);
+  background: var(--color-gray-100);
+  border-radius: var(--radius-md);
+  padding: var(--space-1);
   overflow-x: auto;
 }
 
 .tabs__tab {
   padding: var(--space-3) var(--space-4);
   border: none;
-  background: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
-  color: var(--color-gray-500);
-  border-bottom: 2px solid transparent;
+  color: var(--color-gray-600);
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
-.tabs__tab:hover:not(:disabled) {
-  color: var(--color-gray-800);
+.tabs__tab:hover:not(:disabled):not(.tabs__tab--active) {
+  background: var(--color-gray-200);
+  color: var(--color-gray-900);
 }
 
 .tabs__tab--active {
-  color: var(--color-brand-700);
-  border-bottom-color: var(--color-brand-600);
+  background: var(--color-brand-600);
+  color: white;
 }
 
 .tabs__tab:disabled {
